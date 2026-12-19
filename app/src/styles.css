@@ -291,3 +291,4 @@ body.has-popout .sheet { padding-left: clamp(16px, 4vw, 56px); padding-right: cl
 @media (max-width: 600px) { .topbar .heading { flex-basis: 100%; } }
 .planned-tag { color: var(--accent); font-size: 0.9em; }
 .log td.guest-cell .edit-series + .edit-series { margin-left: 2px; }
+.series-tag { display: block; margin-top: 2px; color: var(--muted); font-size: 0.95rem; font-weight: 500; }

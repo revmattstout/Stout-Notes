@@ -1,7 +1,8 @@
 import { useMemo, useState } from "preact/hooks";
-import { seasonIcon, seasonLabel, seasonOf } from "../season";
+import { comingSunday, seasonIcon, seasonLabel, seasonOf } from "../season";
+import { currentSeriesName } from "../planning";
 import { go, href, useLibrary } from "../App";
-import { docDate, formatDate, list, str, type Doc, type Library } from "../library";
+import { docDate, formatDate, list, localIsoDate, str, type Doc, type Library } from "../library";
 import { getPref, setPref } from "../prefs";
 import { PdfCalendar } from "./PdfCalendar";
 
@@ -57,6 +58,8 @@ export function LibraryView({ lib }: { lib: Library }) {
     }
   };
 
+  const series = currentSeriesName(lib, localIsoDate(comingSunday()));
+
   const setGroup = (g: GroupBy) => {
     setGroupBy(g);
     setPref("stout-notes:group", g);
@@ -73,6 +76,7 @@ export function LibraryView({ lib }: { lib: Library }) {
           <span class="season-tag" title={`This Sunday in the Christian year. Today is in ${seasonOf().name}, which sets the app's colors.`}>
             {seasonLabel()}
           </span>
+          {series && <span class="series-tag">{series}</span>}
         </div>
         <nav>
           <a href={href({ name: "log" })}>Sermon log</a>
