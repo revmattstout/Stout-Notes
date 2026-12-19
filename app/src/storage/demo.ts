@@ -167,6 +167,12 @@ export class DemoStore implements LibraryStore {
     return { path: target, rev: f.rev };
   }
 
+  async remove(path: string): Promise<void> {
+    const files = load();
+    delete files[path];
+    save(files);
+  }
+
   static reset() {
     memory = undefined;
     try {

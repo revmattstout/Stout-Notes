@@ -64,6 +64,12 @@ section h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06
 .calendar-page { min-height: 120px; }
 .calendar-page p { padding: 16px; margin: 0; }
 .calendar-page canvas { display: block; }
+.sermons.current li { display: flex; align-items: stretch; }
+.sermons.current li > a { flex: 1; min-width: 0; }
+.reorder { display: flex; align-items: center; gap: 4px; padding: 0 10px; }
+.reorder button { min-width: 40px; min-height: 40px; font-size: 1.1rem; }
+button.danger-quiet { background: transparent; border-color: transparent; color: #a23b2a; }
+button.danger-quiet:hover { border-color: #e3b8ae; }
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .segmented button { border: 0; border-radius: 0; min-height: 34px; background: var(--paper); }
 .segmented button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }

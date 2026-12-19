@@ -151,6 +151,33 @@ export class Library {
     return moved;
   }
 
+  async remove(doc: Doc): Promise<void> {
+    await this.store.remove(doc.path);
+    this.docs.delete(doc.path);
+    void cacheDelete(this.prefix, doc.path);
+    this.emit();
+  }
+
+  /** Current-series sermons in the order they were arranged (then by when they were started). */
+  currentSeries(): Doc[] {
+    return this.sermons()
+      .filter((d) => d.path.startsWith("Sermons/Current series/") || str(d.data.status) === "in progress")
+      .sort((a, b) => orderOf(a) - orderOf(b) || str(a.data.created).localeCompare(str(b.data.created)));
+  }
+
+  /** Moves one current-series sermon up or down, numbering the whole list so the order sticks on every device. */
+  async reorderCurrent(doc: Doc, delta: -1 | 1): Promise<void> {
+    const list = this.currentSeries();
+    const i = list.findIndex((d) => d.path === doc.path);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    for (const [n, d] of list.entries()) {
+      if (str(d.data.order) === String(n + 1)) continue;
+      await this.save({ ...d, data: { ...d.data, order: String(n + 1) } });
+    }
+  }
+
   async createSermon(title: string): Promise<Doc> {
     const today = localIsoDate(new Date());
     const doc: Doc = {
@@ -213,6 +240,11 @@ export class Library {
 
 /** Rewrites relative links and images in Markdown so they still point at the same files from another folder. */
 export const REFERENCE_DIR = "Reference";
+
+function orderOf(d: Doc): number {
+  const n = Number(str(d.data.order));
+  return str(d.data.order) && Number.isFinite(n) ? n : Number.MAX_SAFE_INTEGER;
+}
 
 export function isReference(path: string): boolean {
   return path.startsWith(`${REFERENCE_DIR}/`);

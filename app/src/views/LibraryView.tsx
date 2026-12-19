@@ -42,7 +42,7 @@ export function LibraryView({ lib }: { lib: Library }) {
     [sermons, q],
   );
 
-  const current = matches.filter((d) => d.path.startsWith("Sermons/Current series/") || str(d.data.status) === "in progress");
+  const current = lib.currentSeries().filter((d) => matches.includes(d));
   const archive = matches.filter((d) => !current.includes(d));
   const groups = group(archive, groupBy);
 
@@ -86,7 +86,7 @@ export function LibraryView({ lib }: { lib: Library }) {
       {current.length > 0 && (
         <section>
           <h2>Current series</h2>
-          <SermonList docs={current.sort((a, b) => str(a.data.created).localeCompare(str(b.data.created)))} />
+          <CurrentList lib={lib} docs={current} canReorder={!q} />
         </section>
       )}
 
@@ -211,6 +211,43 @@ function group(docs: Doc[], by: GroupBy): [string, Doc[]][] {
 function rank(book: string): number {
   const i = BOOK_ORDER.indexOf(book === "Psalms" ? "Psalm" : book);
   return i < 0 ? 999 : i;
+}
+
+/** The current series, with arrows to put the sermons in the order they'll be preached. */
+function CurrentList({ lib, docs, canReorder }: { lib: Library; docs: Doc[]; canReorder: boolean }) {
+  const [busy, setBusy] = useState(false);
+  const move = async (d: Doc, delta: -1 | 1) => {
+    setBusy(true);
+    try {
+      await lib.reorderCurrent(d, delta);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <ul class="sermons current">
+      {docs.map((d, i) => (
+        <li key={d.path}>
+          <a href={href({ name: "edit", path: d.path })}>
+            <span class="title">{str(d.data.title)}</span>
+            <span class="meta">
+              {[str(d.data.scripture), str(d.data.series), docDate(d) && formatDate(docDate(d))].filter(Boolean).join(" · ")}
+            </span>
+          </a>
+          {canReorder && docs.length > 1 && (
+            <span class="reorder">
+              <button aria-label={`Move ${str(d.data.title)} up`} disabled={busy || i === 0} onClick={() => void move(d, -1)}>
+                ↑
+              </button>
+              <button aria-label={`Move ${str(d.data.title)} down`} disabled={busy || i === docs.length - 1} onClick={() => void move(d, 1)}>
+                ↓
+              </button>
+            </span>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
 }
 
 function SermonList({ docs }: { docs: Doc[] }) {
