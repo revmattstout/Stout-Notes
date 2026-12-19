@@ -101,12 +101,16 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
   const setField = (key: string, value: string | string[]) => update((d) => ({ ...d, data: { ...d.data, [key]: value } }));
   const preached = list(doc.data.preached).sort();
   const isCurrent = doc.path.startsWith("Sermons/Current series/");
+  const planned = str(doc.data.planned);
   const isRef = isReference(doc.path);
 
   const markPreached = async (date: string) => {
     if (!date) return;
     const dates = [...new Set([...preached, date])].sort();
-    update((d) => ({ ...d, data: { ...d.data, preached: dates, status: "preached" } }));
+    update((d) => {
+      const { planned: _planned, ...data } = d.data;
+      return { ...d, data: { ...data, preached: dates, status: "preached" } };
+    });
     await save();
     if (isCurrent && docRef.current) {
       const d = docRef.current;
@@ -200,7 +204,7 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
       {!isRef && (
         <details class="fields" open={isCurrent}>
           <summary>
-            {[str(doc.data.scripture), str(doc.data.series), preached.length ? `Preached ${preached.map(formatDate).join(", ")}` : "Not yet preached"]
+            {[str(doc.data.scripture), str(doc.data.series), preached.length ? `Preached ${preached.map(formatDate).join(", ")}` : planned ? `Planned for ${formatDate(planned)}` : "Not yet preached"]
               .filter(Boolean)
               .join(" · ")}
           </summary>
@@ -247,6 +251,23 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
               />
             </label>
           </div>
+          {isCurrent && (
+            <div class="preached planned">
+              <label>
+                <span>Planned for:</span>
+                <input
+                  type="date"
+                  value={planned}
+                  onInput={(e) => setField("planned", (e.target as HTMLInputElement).value)}
+                />
+              </label>
+              {planned && (
+                <button class="danger-quiet" onClick={() => setField("planned", "")}>
+                  Clear
+                </button>
+              )}
+            </div>
+          )}
           <div class="preached">
             <span>Preached:</span>
             {preached.map((p) => (
@@ -260,7 +281,7 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
                 </button>
               </span>
             ))}
-            <PreachedPicker onPick={markPreached} />
+            <PreachedPicker key={planned} initial={planned} onPick={markPreached} />
             {!isCurrent && (
               <button class="copy-current" onClick={() => void copyToCurrent()}>
                 Copy to current series
@@ -278,8 +299,8 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
   );
 }
 
-function PreachedPicker({ onPick }: { onPick: (date: string) => void }) {
-  const [date, setDate] = useState(nextSunday());
+function PreachedPicker({ initial, onPick }: { initial?: string; onPick: (date: string) => void }) {
+  const [date, setDate] = useState(initial || nextSunday());
   return (
     <span class="picker">
       <input type="date" value={date} onInput={(e) => setDate((e.target as HTMLInputElement).value)} />
