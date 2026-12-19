@@ -17,3 +17,11 @@ describe("weddings and funerals", () => {
     expect(k("Funeral planning checklist", { kind: "other" })).toBe("other");
   });
 });
+
+describe("kind from the note's opening", () => {
+  it("reads the start of the note when the title says nothing", () => {
+    expect(occasionKind({ data: { title: "Libby Shearouse" }, body: "Dying, Christ destroyed our death." })).toBe("funeral");
+    expect(occasionKind({ data: { title: "Kendall and Michael Vow Renewal" } })).toBe("wedding");
+    expect(occasionKind({ data: { title: "Counselors" }, body: "Julia Cochran 772 3072" })).toBe("other");
+  });
+});

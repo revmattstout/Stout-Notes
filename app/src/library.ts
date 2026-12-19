@@ -305,16 +305,20 @@ export function isOccasion(path: string): boolean {
 
 export type OccasionKind = "wedding" | "funeral" | "other";
 
-const WEDDING_WORDS = /\b(wedding|marriage|married|vows|bride|groom|rehearsal|union|covenant of marriage)\b/i;
-const FUNERAL_WORDS = /\b(funeral|memorial|celebration of life|graveside|committal|eulogy|obituary|homegoing|witness to the resurrection|in memory|interment|burial)\b/i;
+const WEDDING_WORDS = /\b(wedding|marriage|married|vows?|bride|groom|rehearsal|union|dearly beloved|husband and wife)\b/i;
+const FUNERAL_WORDS = /\b(funeral|memorial|celebration of life|graveside|committal|eulogy|obituary|homegoing|witness to the resurrection|in memory|interment|burial|buried|visitation|death|died|dying)\b/i;
 
 /** Wedding, funeral or other: the note's own `kind`, or a guess from its title and tags. */
-export function occasionKind(d: Pick<Doc, "data">): OccasionKind {
+export function occasionKind(d: Pick<Doc, "data"> & { body?: string }): OccasionKind {
   const k = str(d.data.kind);
   if (k === "wedding" || k === "funeral" || k === "other") return k;
   const text = [str(d.data.title), list(d.data.tags).join(" ")].join(" ");
   if (FUNERAL_WORDS.test(text)) return "funeral";
   if (WEDDING_WORDS.test(text)) return "wedding";
+  // Nothing in the title: look at how the note begins.
+  const start = (d.body ?? "").slice(0, 1500);
+  if (FUNERAL_WORDS.test(start)) return "funeral";
+  if (WEDDING_WORDS.test(start)) return "wedding";
   return "other";
 }
 
