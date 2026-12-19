@@ -250,3 +250,37 @@ button.bordered { border-color: #e3b8ae; }
 .history-day > div { flex: 1; text-align: center; }
 .history-name { font-size: 1.4rem; font-weight: 700; color: var(--accent); }
 .history-day > button { min-width: 44px; font-size: 1.1rem; }
+
+/* A popped-out note beside the rest of the app */
+:root { --popout-w: clamp(320px, 40vw, 560px); --popout-h: 46vh; }
+.popout {
+  position: fixed; z-index: 20; top: 0; right: 0; bottom: 0; width: var(--popout-w);
+  display: flex; flex-direction: column; background: #fff; border-left: 1px solid #d6d8dc; box-shadow: -4px 0 18px rgba(0, 0, 0, 0.06);
+  padding-top: env(safe-area-inset-top);
+}
+body.has-popout { padding-right: var(--popout-w); }
+body.has-popout .wordcount { right: calc(var(--popout-w) + 12px); }
+.popout-bar { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 8px; border-bottom: 1px solid var(--line); background: #f8f8f9; }
+.popout-bar button { min-height: 34px; }
+.popout-bar button.link { padding: 0 4px; font-size: 0.9rem; }
+.popout-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.popout-min, .popout-close { width: 34px; padding: 0; border-color: transparent; background: transparent; font-size: 1.2rem; }
+.popout-min { display: none; }
+.popout-body { flex: 1; overflow: auto; padding: 16px 20px 40px; -webkit-overflow-scrolling: touch; }
+.popout-body .prose { font-size: 16px; user-select: text; -webkit-user-select: text; }
+.popout-body .prose img { max-height: 200px; }
+.popout-picker input { margin-bottom: 10px; }
+.popout-list { list-style: none; margin: 0; padding: 0; }
+.popout-list li { padding: 7px 0; border-bottom: 1px solid var(--line); }
+.popout-list button.link { min-height: 0; padding: 0; text-align: left; font-size: 1rem; }
+@media (max-width: 820px) {
+  .popout { top: auto; left: 0; width: auto; height: var(--popout-h); border-left: 0; border-top: 1px solid #d6d8dc; box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.08); padding-top: 0; padding-bottom: env(safe-area-inset-bottom); }
+  .popout.small { height: auto; }
+  body.has-popout { padding-right: 0; padding-bottom: var(--popout-h); }
+  body.has-popout.popout-small { padding-bottom: 56px; }
+  body.has-popout .wordcount { right: 12px; bottom: calc(var(--popout-h) + 10px); }
+  body.has-popout.popout-small .wordcount { bottom: 66px; }
+  .popout-min { display: inline-block; }
+  .popout-window { display: none; }
+}
+body.has-popout .sheet { padding-left: clamp(16px, 4vw, 56px); padding-right: clamp(16px, 4vw, 56px); padding-top: 48px; }

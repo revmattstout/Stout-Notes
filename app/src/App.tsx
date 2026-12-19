@@ -16,6 +16,8 @@ import { PulpitView } from "./views/PulpitView";
 import { LogView } from "./views/LogView";
 import { SettingsView } from "./views/SettingsView";
 import { ImportView } from "./views/ImportView";
+import { PopoutPanel } from "./views/PopoutPanel";
+import { usePopout } from "./popout";
 
 /** Hash routes: #/  #/edit/<path>  #/pulpit/<path>  #/log/<year>  #/settings */
 export type Route =
@@ -84,6 +86,7 @@ export function App() {
   const [signInError, setSignInError] = useState<string>();
   const [storeKind, setStoreKind] = useState<"demo" | "dropbox">("demo");
   const [vault, setVault] = useState<Vault>();
+  const popout = usePopout();
   const [skipUnlock, setSkipUnlock] = useState(() => sessionStorageFlag());
 
   useEffect(() => {
@@ -155,6 +158,7 @@ export function App() {
       {route.name === "log" && <LogView lib={lib} year={route.year} />}
       {route.name === "settings" && <SettingsView lib={lib} onStoreChanged={onStoreChanged} />}
       {route.name === "import" && <ImportView lib={lib} />}
+      {popout !== undefined && route.name !== "pulpit" && <PopoutPanel lib={lib} path={popout} />}
     </>
   );
 }
