@@ -6,7 +6,22 @@
 import { useMemo, useState } from "preact/hooks";
 import { marked } from "marked";
 import { go, href, useLibrary } from "../App";
-import { formatDate, list, localIsoDate, str, type Doc, type Library } from "../library";
+import {
+  formatDate,
+  list,
+  localIsoDate,
+  str,
+  type Doc,
+  type Library,
+} from "../library";
+import {
+  describeGuest,
+  guestsDoc,
+  isGuestsDoc,
+  readGuests,
+  saveGuest,
+  type Guest,
+} from "../guests";
 
 interface Row {
   date: string;
@@ -30,21 +45,39 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
   const version = [...lib.docs.values()].map((d) => d.rev).join();
   const byDate = useMemo(() => {
     const m = new Map<string, Doc[]>();
-    for (const d of lib.sermons()) for (const p of list(d.data.preached)) m.set(p, [...(m.get(p) ?? []), d]);
+    for (const d of lib.sermons())
+      for (const p of list(d.data.preached)) m.set(p, [...(m.get(p) ?? []), d]);
     return m;
   }, [lib.docs.size, lib.status.kind, version]);
   const oldLogs = useMemo(
-    () => [...lib.docs.values()].filter((d) => str(d.data.type) === "sermon log").sort((a, b) => a.path.localeCompare(b.path)),
+    () =>
+      [...lib.docs.values()]
+        .filter((d) => str(d.data.type) === "sermon log" && !isGuestsDoc(d))
+        .sort((a, b) => a.path.localeCompare(b.path)),
     [lib.docs.size, lib.status.kind, version],
   );
 
+  const guests = readGuests(guestsDoc(lib));
   const logYears = oldLogs.map((d) => str(d.data.year)).filter(Boolean);
-  const years = [...new Set([...byDate.keys()].map((d) => d.slice(0, 4)).concat(logYears, String(new Date().getFullYear())))].sort().reverse();
+  const years = [
+    ...new Set(
+      [...byDate.keys()]
+        .map((d) => d.slice(0, 4))
+        .concat(logYears, String(new Date().getFullYear())),
+    ),
+  ]
+    .sort()
+    .reverse();
   const y = year ?? years[0];
-  const yearLogs = oldLogs.filter((d) => str(d.data.year) === y || d.path.startsWith(`Sermon log/${y}`));
+  const yearLogs = oldLogs.filter(
+    (d) => str(d.data.year) === y || d.path.startsWith(`Sermon log/${y}`),
+  );
 
   // What each old log says about each of its dates: church, series, and the line's text.
-  const logged = new Map<string, { church: string; series: string; description: string; text: string }[]>();
+  const logged = new Map<
+    string,
+    { church: string; series: string; description: string; text: string }[]
+  >();
   for (const d of yearLogs) {
     const church = str(d.data.church);
     const dates = list(d.data.dates);
@@ -55,16 +88,24 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
     dates.forEach((date, i) => {
       const s = series[i] ?? "";
       const description = descriptions[names.indexOf(s)] ?? "";
-      logged.set(date, [...(logged.get(date) ?? []), { church, series: s, description, text: texts[i] ?? "" }]);
+      logged.set(date, [
+        ...(logged.get(date) ?? []),
+        { church, series: s, description, text: texts[i] ?? "" },
+      ]);
     });
   }
 
   // Every Sunday of the year, plus any other day something was preached or logged.
   const days = new Set<string>();
-  for (let d = new Date(Number(y), 0, 1); d.getFullYear() === Number(y); d.setDate(d.getDate() + 1)) {
+  for (
+    let d = new Date(Number(y), 0, 1);
+    d.getFullYear() === Number(y);
+    d.setDate(d.getDate() + 1)
+  ) {
     if (d.getDay() === 0) days.add(localIsoDate(d));
   }
-  for (const k of [...byDate.keys(), ...logged.keys()]) if (k.startsWith(y)) days.add(k);
+  for (const k of [...byDate.keys(), ...logged.keys(), ...guests.keys()])
+    if (k.startsWith(y)) days.add(k);
 
   // Group the days: every Sunday with the same series (at the same church)
   // goes under one heading for the year, placed where the series first appears.
@@ -75,25 +116,46 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
   let loose: Group | undefined;
   for (const date of [...days].sort()) {
     const docs = byDate.get(date) ?? [];
-    for (const entry of logged.get(date) ?? [{ church: "", series: "", description: "", text: "" }]) {
+    for (const entry of logged.get(date) ?? [
+      { church: "", series: "", description: "", text: "" },
+    ]) {
       // When two churches heard different sermons that day, show each its own.
-      const named = entry.text ? docs.filter((d) => sameTitle(str(d.data.title), entry.text)) : [];
+      const named = entry.text
+        ? docs.filter((d) => sameTitle(str(d.data.title), entry.text))
+        : [];
       const shown = named.length ? named : docs;
       const doc = shown[0];
-      const row: Row = { date, docs: shown, note: shown.length ? undefined : entry.text || undefined };
+      const row: Row = {
+        date,
+        docs: shown,
+        note: shown.length ? undefined : entry.text || undefined,
+      };
       // A sermon's own Series field decides its group, so editing the note moves it in the log.
       // The old log supplies the church, and the series for days with no sermon (guest preachers).
       let { church, series, description } = entry;
       if (doc) {
-        if (!entry.text) church = str(doc.data.church).split(",").at(-1)!.trim();
+        if (!entry.text)
+          church = str(doc.data.church).split(",").at(-1)!.trim();
         series = str(doc.data.series);
-        description = str(doc.data.series_description) || (series === entry.series ? entry.description : "");
+        description =
+          str(doc.data.series_description) ||
+          (series === entry.series ? entry.description : "");
         if (entry.series) renamed.set(`${church}\u0000${entry.series}`, series);
       } else if (entry.series) {
         series = renamed.get(`${church}\u0000${entry.series}`) ?? series;
       }
       if (!series && !church) {
-        if (!loose) groups.push((loose = { key: `loose-${date}`, church: "", series: "", description: "", rows: [], logSeries: new Set<string>() }));
+        if (!loose)
+          groups.push(
+            (loose = {
+              key: `loose-${date}`,
+              church: "",
+              series: "",
+              description: "",
+              rows: [],
+              logSeries: new Set<string>(),
+            }),
+          );
         loose.rows.push(row);
         continue;
       }
@@ -101,7 +163,14 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
       const key = `${church}\u0000${series}`;
       let g = byKey.get(key);
       if (!g) {
-        g = { key, church, series, description, rows: [], logSeries: new Set<string>() };
+        g = {
+          key,
+          church,
+          series,
+          description,
+          rows: [],
+          logSeries: new Set<string>(),
+        };
         byKey.set(key, g);
         groups.push(g);
       }
@@ -118,7 +187,12 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
           ← Sermons
         </a>
         <h1>Sermon log</h1>
-        <select value={y} onChange={(e) => go({ name: "log", year: (e.target as HTMLSelectElement).value })}>
+        <select
+          value={y}
+          onChange={(e) =>
+            go({ name: "log", year: (e.target as HTMLSelectElement).value })
+          }
+        >
           {years.map((yr) => (
             <option key={yr}>{yr}</option>
           ))}
@@ -126,22 +200,18 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
       </header>
       {groups.map((g) => (
         <section key={g.key} class="log-group">
-          {(g.series || g.church) && <SeriesHeader lib={lib} group={g} logs={yearLogs} />}
+          {(g.series || g.church) && (
+            <SeriesHeader lib={lib} group={g} logs={yearLogs} />
+          )}
           <table class="log">
             <tbody>
               {g.rows.map((r) => (
-                <tr key={r.date} class={r.docs.length || r.note ? "" : "empty"}>
-                  <td class="date">{formatDate(r.date)}</td>
-                  <td>
-                    {r.docs.map((d) => (
-                      <div key={d.path}>
-                        <a href={href({ name: "edit", path: d.path })}>{str(d.data.title)}</a>
-                        {str(d.data.scripture) && <span class="muted"> · {str(d.data.scripture)}</span>}
-                      </div>
-                    ))}
-                    {r.note && <span class="muted">{r.note}</span>}
-                  </td>
-                </tr>
+                <LogRow
+                  key={r.date}
+                  lib={lib}
+                  row={r}
+                  guest={guests.get(r.date)}
+                />
               ))}
             </tbody>
           </table>
@@ -149,16 +219,144 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
       ))}
       {yearLogs.map((oldLog) => (
         <details class="old-log" key={oldLog.path}>
-          <summary>Your {str(oldLog.data.title) || y} log from Evernote</summary>
-          <div class="prose" dangerouslySetInnerHTML={{ __html: rewriteLinks(marked.parse(oldLog.body, { async: false }) as string, oldLog.path) }} />
+          <summary>
+            Your {str(oldLog.data.title) || y} log from Evernote
+          </summary>
+          <div
+            class="prose"
+            dangerouslySetInnerHTML={{
+              __html: rewriteLinks(
+                marked.parse(oldLog.body, { async: false }) as string,
+                oldLog.path,
+              ),
+            }}
+          />
         </details>
       ))}
     </div>
   );
 }
 
+/** One day in the log. "Guest" marks (or unmarks) a guest preacher for that day. */
+function LogRow({
+  lib,
+  row: r,
+  guest,
+}: {
+  lib: Library;
+  row: Row;
+  guest?: Guest;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const save = async (value: { name: string; note: string } | undefined) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await saveGuest(lib, r.date, value);
+      setEditing(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <tr class={r.docs.length || r.note || guest ? "" : "empty"}>
+      <td class="date">{formatDate(r.date)}</td>
+      <td colSpan={editing ? 2 : 1}>
+        {r.docs.map((d) => (
+          <div key={d.path}>
+            <a href={href({ name: "edit", path: d.path })}>
+              {str(d.data.title)}
+            </a>
+            {str(d.data.scripture) && (
+              <span class="muted"> · {str(d.data.scripture)}</span>
+            )}
+          </div>
+        ))}
+        {guest && !editing && <div class="guest">{describeGuest(guest)}</div>}
+        {r.note && !guest && <span class="muted">{r.note}</span>}
+        {editing && (
+          <div class="guest-edit">
+            <label>
+              Guest preacher
+              <input
+                value={name}
+                autoFocus
+                onInput={(e) => setName((e.target as HTMLInputElement).value)}
+                placeholder="Name, e.g. Rev. Jane Smith"
+              />
+            </label>
+            <label>
+              Note (optional)
+              <input
+                value={note}
+                onInput={(e) => setNote((e.target as HTMLInputElement).value)}
+                placeholder="e.g. Bishop's visit, I was on vacation"
+              />
+            </label>
+            {error && <p class="error">{error}</p>}
+            <div class="row">
+              <button
+                class="primary"
+                disabled={busy}
+                onClick={() => void save({ name, note })}
+              >
+                {busy ? "Saving…" : "Save"}
+              </button>
+              {guest && (
+                <button disabled={busy} onClick={() => void save(undefined)}>
+                  Remove guest
+                </button>
+              )}
+              <button disabled={busy} onClick={() => setEditing(false)}>
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
+      </td>
+      {!editing && (
+        <td class="guest-cell">
+          {
+            <button
+              class="edit-series"
+              title={
+                guest
+                  ? "Change or remove the guest preacher"
+                  : "Mark a guest preacher for this Sunday"
+              }
+              onClick={() => {
+                setName(guest?.name ?? (r.docs.length ? "" : (r.note ?? "")));
+                setNote(guest?.note ?? "");
+                setEditing(true);
+              }}
+            >
+              {guest ? "Edit guest" : "Guest"}
+            </button>
+          }
+        </td>
+      )}
+    </tr>
+  );
+}
+
 /** A series heading; Edit renames the series (and its description) on every sermon in the group and in the old log. */
-function SeriesHeader({ lib, group: g, logs }: { lib: Library; group: Group; logs: Doc[] }) {
+function SeriesHeader({
+  lib,
+  group: g,
+  logs,
+}: {
+  lib: Library;
+  group: Group;
+  logs: Doc[];
+}) {
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(g.series);
   const [description, setDescription] = useState(g.description);
@@ -202,13 +400,24 @@ function SeriesHeader({ lib, group: g, logs }: { lib: Library; group: Group; log
     <header class="log-series editing">
       <label>
         Series
-        <input value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Series title" />
+        <input
+          value={name}
+          onInput={(e) => setName((e.target as HTMLInputElement).value)}
+          placeholder="Series title"
+        />
       </label>
       <label>
         Description
-        <input value={description} onInput={(e) => setDescription((e.target as HTMLInputElement).value)} placeholder="A series on…" />
+        <input
+          value={description}
+          onInput={(e) => setDescription((e.target as HTMLInputElement).value)}
+          placeholder="A series on…"
+        />
       </label>
-      <p class="muted">Changes the series on the {g.rows.filter((r) => r.docs.length).length} sermons below.</p>
+      <p class="muted">
+        Changes the series on the {g.rows.filter((r) => r.docs.length).length}{" "}
+        sermons below.
+      </p>
       {error && <p class="error">{error}</p>}
       <div class="row">
         <button class="primary" disabled={busy} onClick={() => void save()}>
@@ -222,12 +431,27 @@ function SeriesHeader({ lib, group: g, logs }: { lib: Library; group: Group; log
   );
 }
 
-async function renameSeries(lib: Library, g: Group, logs: Doc[], name: string, description: string) {
-  const docs = [...new Map(g.rows.flatMap((r) => r.docs).map((d) => [d.path, d])).values()];
+async function renameSeries(
+  lib: Library,
+  g: Group,
+  logs: Doc[],
+  name: string,
+  description: string,
+) {
+  const docs = [
+    ...new Map(g.rows.flatMap((r) => r.docs).map((d) => [d.path, d])).values(),
+  ];
   for (const d of docs) {
     const current = lib.docs.get(d.path) ?? d;
-    if (str(current.data.series) === name && str(current.data.series_description) === description) continue;
-    await lib.save({ ...current, data: { ...current.data, series: name, series_description: description } });
+    if (
+      str(current.data.series) === name &&
+      str(current.data.series_description) === description
+    )
+      continue;
+    await lib.save({
+      ...current,
+      data: { ...current.data, series: name, series_description: description },
+    });
   }
   // Keep the old log's own record in step, so guest Sundays in this run move with it.
   const days = new Set(g.rows.map((r) => r.date));
@@ -237,7 +461,8 @@ async function renameSeries(lib: Library, g: Group, logs: Doc[], name: string, d
     if (!dates.some((d) => days.has(d))) continue;
     const dateSeries = [...list(log.data.date_series)];
     dates.forEach((d, i) => {
-      if (days.has(d) && g.logSeries.has(dateSeries[i] ?? "")) dateSeries[i] = name;
+      if (days.has(d) && g.logSeries.has(dateSeries[i] ?? ""))
+        dateSeries[i] = name;
     });
     const names = [...list(log.data.series_names)];
     const descriptions = [...list(log.data.series_descriptions)];
@@ -250,13 +475,22 @@ async function renameSeries(lib: Library, g: Group, logs: Doc[], name: string, d
     const current = lib.docs.get(log.path) ?? log;
     await lib.save({
       ...current,
-      data: { ...current.data, date_series: dateSeries, series_names: names, series_descriptions: descriptions },
+      data: {
+        ...current.data,
+        date_series: dateSeries,
+        series_names: names,
+        series_descriptions: descriptions,
+      },
     });
   }
 }
 
 function sameTitle(a: string, b: string): boolean {
-  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const norm = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
   return norm(a) === norm(b);
 }
 

@@ -150,6 +150,16 @@ body.desk details.fields { background: #fff; }
 .log td.date { white-space: nowrap; color: var(--muted); width: 1%; }
 .log tr.empty td.date { opacity: 0.55; }
 .log-group { margin-bottom: 22px; }
+.log td.guest-cell { width: 1%; white-space: nowrap; text-align: right; padding: 6px 8px; }
+.log tr .guest-cell .edit-series { opacity: 0.45; }
+.log tr:hover .guest-cell .edit-series, .log tr .guest-cell .edit-series:focus { opacity: 1; }
+@media (hover: none) { .log tr .guest-cell .edit-series { opacity: 0.8; } }
+.log .guest { color: var(--accent); font-weight: 500; }
+.guest-edit { display: grid; gap: 8px; margin-top: 6px; }
+@media (max-width: 600px) { .log tr:has(.guest-edit) td.date { white-space: normal; width: 4.5em; } }
+.guest-edit label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--muted); }
+.guest-edit .row { display: flex; gap: 8px; flex-wrap: wrap; }
+.guest-edit p { margin: 0; }
 .log-series { margin: 0 2px 8px; }
 .log-series h2 { margin: 0; font-size: 1.15rem; }
 .log-series .description { margin: 2px 0 0; font-style: italic; }
