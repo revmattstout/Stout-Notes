@@ -118,6 +118,12 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
     }
   };
 
+  const copyToCurrent = async () => {
+    await save();
+    const copy = await lib.copyToCurrentSeries(docRef.current ?? doc);
+    go({ name: "edit", path: copy.path });
+  };
+
   return (
     <div class="page editor-page">
       <header class="topbar">
@@ -218,6 +224,11 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
             </span>
           ))}
           <PreachedPicker onPick={markPreached} />
+          {!isCurrent && (
+            <button class="copy-current" onClick={() => void copyToCurrent()}>
+              Copy to current series
+            </button>
+          )}
         </div>
       </details>
 
