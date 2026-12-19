@@ -2,11 +2,12 @@ import { useState } from "preact/hooks";
 import { DemoStore } from "../storage/demo";
 import { disconnectDropbox, isDropboxConnected, redirectUri, startDropboxSignIn } from "../storage/dropbox";
 import type { Library } from "../library";
+import { getPref, setPref } from "../prefs";
 
 const APP_KEY = "stout-notes:dropbox-app-key";
 
 export function SettingsView({ lib, onStoreChanged }: { lib: Library; onStoreChanged: () => void }) {
-  const [appKey, setAppKey] = useState(() => localStorage.getItem(APP_KEY) ?? import.meta.env.VITE_DROPBOX_APP_KEY ?? "");
+  const [appKey, setAppKey] = useState(() => getPref(APP_KEY) ?? import.meta.env.VITE_DROPBOX_APP_KEY ?? "");
   const connected = isDropboxConnected();
 
   return (
@@ -46,7 +47,7 @@ export function SettingsView({ lib, onStoreChanged }: { lib: Library; onStoreCha
               class="primary"
               disabled={!appKey}
               onClick={() => {
-                localStorage.setItem(APP_KEY, appKey);
+                setPref(APP_KEY, appKey);
                 void startDropboxSignIn(appKey);
               }}
             >

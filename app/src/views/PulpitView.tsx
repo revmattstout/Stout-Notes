@@ -8,6 +8,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "preact/ho
 import { marked } from "marked";
 import { go, useLibrary } from "../App";
 import { formatDate, list, str, type Library } from "../library";
+import { getPref, setPref } from "../prefs";
 
 const FONT_KEY = "stout-notes:pulpit-font";
 const SIZES = [20, 23, 26, 30, 34, 39, 45, 52];
@@ -15,7 +16,7 @@ const SIZES = [20, 23, 26, 30, 34, 39, 45, 52];
 export function PulpitView({ lib, path }: { lib: Library; path: string }) {
   useLibrary(lib);
   const doc = lib.docs.get(path);
-  const [sizeIdx, setSizeIdx] = useState(() => Number(localStorage.getItem(FONT_KEY) ?? 3));
+  const [sizeIdx, setSizeIdx] = useState(() => Number(getPref(FONT_KEY) ?? 3));
   const [page, setPage] = useState(0);
   const [pages, setPages] = useState(1);
   const [chrome, setChrome] = useState(true);
@@ -136,7 +137,7 @@ export function PulpitView({ lib, path }: { lib: Library; path: string }) {
   const setSize = (i: number) => {
     const v = Math.min(SIZES.length - 1, Math.max(0, i));
     setSizeIdx(v);
-    localStorage.setItem(FONT_KEY, String(v));
+    setPref(FONT_KEY, String(v));
   };
 
   if (!doc) return <div class="splash">Loading…</div>;

@@ -3,6 +3,7 @@
 // public app key of a Dropbox app that Matt creates once.
 
 import type { FileMeta, LibraryStore, WriteResult } from "./types";
+import { getPref, setPref } from "../prefs";
 
 const API = "https://api.dropboxapi.com/2";
 const CONTENT = "https://content.dropboxapi.com/2";
@@ -70,12 +71,12 @@ export async function finishDropboxSignIn(): Promise<boolean> {
 }
 
 function loadAuth(): Auth | undefined {
-  const raw = localStorage.getItem(AUTH_KEY);
+  const raw = getPref(AUTH_KEY);
   return raw ? (JSON.parse(raw) as Auth) : undefined;
 }
 
 function saveAuth(a: Auth) {
-  localStorage.setItem(AUTH_KEY, JSON.stringify(a));
+  setPref(AUTH_KEY, JSON.stringify(a));
 }
 
 export function isDropboxConnected(): boolean {
@@ -83,7 +84,7 @@ export function isDropboxConnected(): boolean {
 }
 
 export function disconnectDropbox() {
-  localStorage.removeItem(AUTH_KEY);
+  setPref(AUTH_KEY, null);
 }
 
 /** Dropbox-API-Arg is an HTTP header, so non-ASCII characters (curly quotes, accents) must be escaped. */

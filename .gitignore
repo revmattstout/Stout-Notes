@@ -4,3 +4,4 @@ dist/
 *.enex
 import-output/
 dist-app/
+dist-preview/

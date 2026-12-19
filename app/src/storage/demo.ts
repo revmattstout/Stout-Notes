@@ -79,17 +79,30 @@ Patience is love stretched across the calendar.
 `,
 };
 
+// Some embedded or private browser windows refuse storage; fall back to memory there.
+let memory: Files | undefined;
+
 function load(): Files {
-  const raw = localStorage.getItem(KEY);
-  if (raw) return JSON.parse(raw) as Files;
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) return JSON.parse(raw) as Files;
+  } catch {
+    if (memory) return memory;
+  }
+  if (memory) return memory;
   const files: Files = {};
   for (const [path, text] of Object.entries(SAMPLES)) files[path] = { text, rev: "1" };
-  localStorage.setItem(KEY, JSON.stringify(files));
+  save(files);
   return files;
 }
 
 function save(files: Files) {
-  localStorage.setItem(KEY, JSON.stringify(files));
+  memory = files;
+  try {
+    localStorage.setItem(KEY, JSON.stringify(files));
+  } catch {
+    /* kept in memory for this visit only */
+  }
 }
 
 export class DemoStore implements LibraryStore {
@@ -142,6 +155,11 @@ export class DemoStore implements LibraryStore {
   }
 
   static reset() {
-    localStorage.removeItem(KEY);
+    memory = undefined;
+    try {
+      localStorage.removeItem(KEY);
+    } catch {
+      /* nothing stored */
+    }
   }
 }

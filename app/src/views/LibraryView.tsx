@@ -1,6 +1,7 @@
 import { useMemo, useState } from "preact/hooks";
 import { go, href, useLibrary } from "../App";
 import { docDate, formatDate, list, str, type Doc, type Library } from "../library";
+import { getPref, setPref } from "../prefs";
 
 const BOOK_ORDER = [
   "Genesis", "Exodus", "Leviticus", "Numbers", "Deuteronomy", "Joshua", "Judges", "Ruth", "1 Samuel", "2 Samuel",
@@ -22,7 +23,7 @@ type GroupBy = "year" | "book" | "series";
 export function LibraryView({ lib }: { lib: Library }) {
   useLibrary(lib);
   const [query, setQuery] = useState("");
-  const [groupBy, setGroupBy] = useState<GroupBy>(() => (localStorage.getItem("stout-notes:group") as GroupBy) || "year");
+  const [groupBy, setGroupBy] = useState<GroupBy>(() => (getPref("stout-notes:group") as GroupBy) || "year");
   const [creating, setCreating] = useState(false);
 
   const sermons = lib.sermons();
@@ -56,7 +57,7 @@ export function LibraryView({ lib }: { lib: Library }) {
 
   const setGroup = (g: GroupBy) => {
     setGroupBy(g);
-    localStorage.setItem("stout-notes:group", g);
+    setPref("stout-notes:group", g);
   };
 
   return (

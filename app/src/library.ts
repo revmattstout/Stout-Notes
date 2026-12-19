@@ -22,6 +22,7 @@ const STORE = "files";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
+    if (typeof indexedDB === "undefined") return reject(new Error("No IndexedDB"));
     const req = indexedDB.open(DB_NAME, 1);
     req.onupgradeneeded = () => req.result.createObjectStore(STORE);
     req.onsuccess = () => resolve(req.result);
@@ -56,7 +57,8 @@ async function cachePut(prefix: string, path: string, rev: string, text: string)
 }
 
 async function cacheDelete(prefix: string, path: string) {
-  const db = await openDb();
+  const db = await openDb().catch(() => undefined);
+  if (!db) return;
   return new Promise<void>((resolve) => {
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).delete(prefix + path);
