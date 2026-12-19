@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { Library } from "./library";
 import { autoSyncReadwise } from "./readwise";
+import { ensureNextYearLog } from "./planning";
 import { fetchVault, type Vault } from "./vault";
 import { UnlockView } from "./views/UnlockView";
 import { forgetEverything, isSessionOnly } from "./prefs";
@@ -108,7 +109,11 @@ export function App() {
 
   useEffect(() => {
     if (!ready) return;
-    const refresh = () => lib.refresh().then(() => autoSyncReadwise(lib));
+    const refresh = () =>
+      lib
+        .refresh()
+        .then(() => ensureNextYearLog(lib))
+        .then(() => autoSyncReadwise(lib));
     void refresh();
     // Pick up changes made on other devices when coming back to the app.
     const onVisible = () => document.visibilityState === "visible" && void refresh();

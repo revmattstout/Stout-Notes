@@ -6,6 +6,7 @@
 import { useMemo, useState } from "preact/hooks";
 import { marked } from "marked";
 import { go, href, useLibrary } from "../App";
+import { planSundays } from "../planning";
 import {
   formatDate,
   list,
@@ -47,6 +48,11 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
     const m = new Map<string, Doc[]>();
     for (const d of lib.sermons())
       for (const p of list(d.data.preached)) m.set(p, [...(m.get(p) ?? []), d]);
+    // Sermons planned for a Sunday show there too, so the year ahead can be laid out.
+    for (const d of lib.currentSeries()) {
+      const p = str(d.data.planned);
+      if (p && !list(d.data.preached).includes(p)) m.set(p, [...(m.get(p) ?? []), d]);
+    }
     return m;
   }, [lib.docs.size, lib.status.kind, version]);
   const oldLogs = useMemo(
@@ -68,7 +74,8 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
   ]
     .sort()
     .reverse();
-  const y = year ?? years[0];
+  const thisYear = String(new Date().getFullYear());
+  const y = year ?? (years.includes(thisYear) ? thisYear : years[0]);
   const yearLogs = oldLogs.filter(
     (d) => str(d.data.year) === y || d.path.startsWith(`Sermon log/${y}`),
   );
@@ -144,18 +151,20 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
       } else if (entry.series) {
         series = renamed.get(`${church}\u0000${entry.series}`) ?? series;
       }
-      if (!series && !church) {
-        if (!loose)
+      // Sundays with no series yet stay in date order, in runs, so a run can be given a series.
+      if (!series) {
+        if (!loose || loose.church !== church)
           groups.push(
             (loose = {
-              key: `loose-${date}`,
-              church: "",
+              key: `loose-${date}-${church}`,
+              church,
               series: "",
               description: "",
               rows: [],
               logSeries: new Set<string>(),
             }),
           );
+        loose.logSeries.add(entry.series);
         loose.rows.push(row);
         continue;
       }
@@ -211,13 +220,14 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
                   lib={lib}
                   row={r}
                   guest={guests.get(r.date)}
+                  series={g.series}
                 />
               ))}
             </tbody>
           </table>
         </section>
       ))}
-      {yearLogs.map((oldLog) => (
+      {yearLogs.filter((d) => str(d.data.source) !== "stout notes").map((oldLog) => (
         <details class="old-log" key={oldLog.path}>
           <summary>
             Your {str(oldLog.data.title) || y} log from Evernote
@@ -242,12 +252,15 @@ function LogRow({
   lib,
   row: r,
   guest,
+  series,
 }: {
   lib: Library;
   row: Row;
   guest?: Guest;
+  series: string;
 }) {
   const [editing, setEditing] = useState(false);
+  const [planning, setPlanning] = useState(false);
   const [name, setName] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
@@ -269,7 +282,7 @@ function LogRow({
   return (
     <tr class={r.docs.length || r.note || guest ? "" : "empty"}>
       <td class="date">{formatDate(r.date)}</td>
-      <td colSpan={editing ? 2 : 1}>
+      <td colSpan={editing || planning ? 2 : 1}>
         {r.docs.map((d) => (
           <div key={d.path}>
             <a href={href({ name: "edit", path: d.path })}>
@@ -278,10 +291,14 @@ function LogRow({
             {str(d.data.scripture) && (
               <span class="muted"> · {str(d.data.scripture)}</span>
             )}
+            {str(d.data.planned) === r.date && !list(d.data.preached).includes(r.date) && (
+              <span class="planned-tag"> · planned</span>
+            )}
           </div>
         ))}
+        {planning && <PlanEditor lib={lib} row={r} series={series} onDone={() => setPlanning(false)} />}
         {guest && !editing && <div class="guest">{describeGuest(guest)}</div>}
-        {r.note && !guest && <span class="muted">{r.note}</span>}
+        {r.note && !guest && !planning && <span class="muted">{r.note}</span>}
         {editing && (
           <div class="guest-edit">
             <label>
@@ -322,8 +339,13 @@ function LogRow({
           </div>
         )}
       </td>
-      {!editing && (
+      {!editing && !planning && (
         <td class="guest-cell">
+          {!r.docs.length && !guest && (
+            <button class="edit-series" title="Give this Sunday a placeholder series and title" onClick={() => setPlanning(true)}>
+              Plan
+            </button>
+          )}
           {
             <button
               class="edit-series"
@@ -344,6 +366,57 @@ function LogRow({
         </td>
       )}
     </tr>
+  );
+}
+
+/** Plans a Sunday with no sermon yet: a placeholder series (for it and the Sundays after) and title. */
+function PlanEditor({ lib, row: r, series: current, onDone }: { lib: Library; row: Row; series: string; onDone: () => void }) {
+  const [series, setSeries] = useState(current);
+  const [title, setTitle] = useState(r.note ?? "");
+  const [weeks, setWeeks] = useState(1);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const save = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await planSundays(lib, r.date, weeks, series.trim(), title.trim());
+      onDone();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div class="guest-edit">
+      <label>
+        Series
+        <input value={series} autoFocus list="plan-series" onInput={(e) => setSeries((e.target as HTMLInputElement).value)} placeholder="e.g. Advent 2027" />
+        <datalist id="plan-series">
+          {lib.seriesNames().map((n) => (
+            <option key={n} value={n} />
+          ))}
+        </datalist>
+      </label>
+      <label>
+        Working title (optional)
+        <input value={title} onInput={(e) => setTitle((e.target as HTMLInputElement).value)} placeholder="A placeholder for this Sunday" />
+      </label>
+      <label>
+        Number of Sundays in this series, starting here
+        <input type="number" min={1} max={52} value={weeks} onInput={(e) => setWeeks(Math.max(1, Number((e.target as HTMLInputElement).value) || 1))} />
+      </label>
+      {error && <p class="error">{error}</p>}
+      <div class="row">
+        <button class="primary" disabled={busy} onClick={() => void save()}>
+          {busy ? "Saving…" : "Save"}
+        </button>
+        <button disabled={busy} onClick={onDone}>
+          Cancel
+        </button>
+      </div>
+    </div>
   );
 }
 
