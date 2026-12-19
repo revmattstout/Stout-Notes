@@ -210,3 +210,45 @@ export async function syncReadwise(lib: Library, token: string, progress: (msg: 
   }
   return result;
 }
+
+const LAST_SYNC_KEY = "stout-notes:readwise-last-sync";
+/** How often the app syncs Readwise on its own. */
+export const AUTO_SYNC_MS = 24 * 60 * 60 * 1000;
+
+/** When this device last finished a Readwise sync (ms since 1970), or 0. */
+export function lastReadwiseSync(): number {
+  return Number(getPref(LAST_SYNC_KEY)) || 0;
+}
+
+export function readwiseSyncDue(now = Date.now()): boolean {
+  return now - lastReadwiseSync() >= AUTO_SYNC_MS;
+}
+
+let running: Promise<SyncResult> | undefined;
+
+/** Runs one sync at a time; a second call while one is running waits for that one. */
+export function runReadwiseSync(lib: Library, token: string, progress?: (msg: string) => void): Promise<SyncResult> {
+  running ??= syncReadwise(lib, token, progress)
+    .then((r) => {
+      setPref(LAST_SYNC_KEY, String(Date.now()));
+      return r;
+    })
+    .finally(() => {
+      running = undefined;
+    });
+  return running;
+}
+
+/**
+ * Syncs in the background when it has been 24 hours since the last sync on this device.
+ * Called once the library has loaded, when the app comes back to the front, and hourly while open.
+ */
+export async function autoSyncReadwise(lib: Library): Promise<void> {
+  const token = readwiseToken();
+  if (!token || running || !readwiseSyncDue() || lib.status.kind !== "idle" || !lib.docs.size) return;
+  try {
+    await runReadwiseSync(lib, token);
+  } catch {
+    /* tried again at the next check; the Readwise tab shows errors when synced by hand */
+  }
+}

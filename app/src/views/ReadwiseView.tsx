@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { href, useLibrary } from "../App";
 import { list, str, type Doc, type Library } from "../library";
-import { checkToken, readwiseToken, setReadwiseToken, syncReadwise } from "../readwise";
+import { autoSyncReadwise, checkToken, lastReadwiseSync, readwiseToken, runReadwiseSync, setReadwiseToken } from "../readwise";
 import { StatusLine, Tabs } from "./LibraryView";
-
-/** Syncs once per app launch when the tab is first opened; the button syncs any time. */
-let syncedThisLaunch = false;
 
 /** Highlights from Readwise: one note per book or article, searchable. */
 export function ReadwiseView({ lib }: { lib: Library }) {
@@ -21,8 +18,7 @@ export function ReadwiseView({ lib }: { lib: Library }) {
     setBusy(true);
     setError(undefined);
     try {
-      const r = await syncReadwise(lib, t, setMessage);
-      syncedThisLaunch = true;
+      const r = await runReadwiseSync(lib, t, setMessage);
       setMessage(
         r.created || r.updated
           ? `Synced: ${r.created} new and ${r.updated} updated ${r.created + r.updated === 1 ? "note" : "notes"}.`
@@ -37,8 +33,8 @@ export function ReadwiseView({ lib }: { lib: Library }) {
   };
 
   useEffect(() => {
-    // Wait for the library to finish loading, so existing notes are updated rather than duplicated.
-    if (token && !syncedThisLaunch && lib.status.kind === "idle" && lib.docs.size) void sync();
+    // The app syncs on its own once a day; opening the tab catches up if a day has passed.
+    if (token) void autoSyncReadwise(lib);
   }, [token, lib.status.kind, lib.docs.size]);
 
   const q = query.trim().toLowerCase();
@@ -102,7 +98,8 @@ export function ReadwiseView({ lib }: { lib: Library }) {
           </ul>
           {!docs.length && <p class="muted">{q ? "Nothing matches." : busy ? "" : "No highlights yet. Tap Sync now."}</p>}
           <p class="small muted readwise-forget">
-            Connected to Readwise on this device.{" "}
+            Connected to Readwise on this device. Syncs on its own once a day
+            {lastReadwiseSync() ? ` (last synced ${new Date(lastReadwiseSync()).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })})` : ""}.{" "}
             <button
               class="link"
               onClick={() => {

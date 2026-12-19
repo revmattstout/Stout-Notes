@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { Library } from "./library";
+import { autoSyncReadwise } from "./readwise";
 import { DemoStore } from "./storage/demo";
 import { DropboxStore, finishDropboxSignIn, isDropboxConnected } from "./storage/dropbox";
 import { LibraryView, ReferenceView } from "./views/LibraryView";
@@ -85,11 +86,17 @@ export function App() {
 
   useEffect(() => {
     if (!ready) return;
-    void lib.refresh();
+    const refresh = () => lib.refresh().then(() => autoSyncReadwise(lib));
+    void refresh();
     // Pick up changes made on other devices when coming back to the app.
-    const onVisible = () => document.visibilityState === "visible" && void lib.refresh();
+    const onVisible = () => document.visibilityState === "visible" && void refresh();
     document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
+    // Readwise syncs once a day; check hourly in case the app stays open.
+    const hourly = window.setInterval(() => void autoSyncReadwise(lib), 60 * 60 * 1000);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.clearInterval(hourly);
+    };
   }, [lib, ready]);
 
   if (!ready) return <div class="splash">Loading…</div>;
