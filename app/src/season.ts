@@ -155,3 +155,47 @@ export function seasonLabel(date: Date = new Date()): string {
   const sunday = comingSunday(date);
   return `${sundayName(sunday)} · Year ${lectionaryYear(sunday)}`;
 }
+
+export interface LiturgicalDay {
+  /** Same for every year's instance of this day, e.g. "Fourth Sunday of Advent" or "Proper 11". */
+  key: string;
+  name: string;
+  year: "A" | "B" | "C";
+}
+
+/** RCL Proper number for a Sunday after Trinity: Proper 4 is the Sunday between May 29 and June 4. */
+function properOf(t: number, y: number): number {
+  return 4 + Math.floor((t - ymd(y, 5, 29)) / (7 * DAY));
+}
+
+/**
+ * The day in the Christian year for a date when sermons are preached: any Sunday, plus the
+ * weekday holy days. Other weekdays give undefined.
+ */
+export function liturgicalDay(date: Date): LiturgicalDay | undefined {
+  const y = date.getFullYear();
+  const t = utcDay(date);
+  const year = lectionaryYear(date);
+  const e = easter(y);
+  const day = (name: string, key = name): LiturgicalDay => ({ key, name, year });
+  if (t === ymd(y, 12, 24)) return day("Christmas Eve");
+  if (t === ymd(y, 12, 25)) return day("Christmas Day");
+  if (t === ymd(y, 1, 6)) return day("Epiphany of the Lord");
+  if (t === e - 46 * DAY) return day("Ash Wednesday");
+  if (t === e - 3 * DAY) return day("Holy Thursday");
+  if (t === e - 2 * DAY) return day("Good Friday");
+  if (t === ymd(y, 11, 1)) return day("All Saints Day");
+  if (date.getDay() !== 0) return undefined;
+  const name = sundayName(date);
+  if (name.endsWith("Sunday after Pentecost")) {
+    const p = properOf(t, y);
+    return day(`${name} (Proper ${p})`, `Proper ${p}`);
+  }
+  return day(name);
+}
+
+/** Parses "YYYY-MM-DD" as a local date. */
+export function localDate(iso: string): Date | undefined {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  return m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : undefined;
+}
