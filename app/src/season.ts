@@ -98,3 +98,60 @@ export function applySeason(date: Date = new Date()): Season {
   document.documentElement.dataset.season = s.color;
   return s;
 }
+
+const ORDINALS = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth", "Thirteenth", "Fourteenth", "Fifteenth", "Sixteenth", "Seventeenth", "Eighteenth", "Nineteenth", "Twentieth", "Twenty-first", "Twenty-second", "Twenty-third", "Twenty-fourth", "Twenty-fifth", "Twenty-sixth", "Twenty-seventh", "Twenty-eighth", "Twenty-ninth"];
+const ord = (n: number) => ORDINALS[n - 1] ?? `${n}th`;
+
+function utcDay(date: Date): number {
+  return ymd(date.getFullYear(), date.getMonth() + 1, date.getDate());
+}
+
+/** The Revised Common Lectionary year (A, B or C), which turns over on the First Sunday of Advent. */
+export function lectionaryYear(date: Date = new Date()): "A" | "B" | "C" {
+  const t = utcDay(date);
+  const y = date.getFullYear();
+  const start = t >= adventStart(y) ? y : y - 1;
+  return (["C", "A", "B"] as const)[(start + 1) % 3];
+}
+
+/** Today if it's Sunday, otherwise the Sunday coming up. */
+export function comingSunday(date: Date = new Date()): Date {
+  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+  d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+  return d;
+}
+
+/** The name of a Sunday in the Christian year, as the lectionary gives it. */
+export function sundayName(sunday: Date): string {
+  const y = sunday.getFullYear();
+  const t = utcDay(sunday);
+  const weeks = (from: number) => Math.round((t - from) / (7 * DAY));
+  const advent = adventStart(y);
+  if (t >= advent && t < ymd(y, 12, 25)) return `${ord(weeks(advent) + 1)} Sunday of Advent`;
+  if (t === ymd(y, 12, 25)) return "Christmas Day";
+  if (t > ymd(y, 12, 25)) return "First Sunday after Christmas Day";
+  if (t <= ymd(y, 1, 5)) return "Second Sunday after Christmas Day";
+  const jan6 = ymd(y, 1, 6);
+  if (t === jan6) return "Epiphany of the Lord";
+  const baptism = jan6 + (7 - new Date(jan6).getUTCDay()) * DAY;
+  const e = easter(y);
+  const ash = e - 46 * DAY;
+  const pentecost = e + 49 * DAY;
+  if (t === baptism) return "Baptism of the Lord";
+  if (t === ash - 3 * DAY) return "Transfiguration Sunday";
+  if (t < ash) return `${ord(weeks(baptism) + 1)} Sunday after the Epiphany`;
+  if (t === e - 7 * DAY) return "Palm/Passion Sunday";
+  if (t < e) return `${ord(weeks(ash + 4 * DAY) + 1)} Sunday in Lent`;
+  if (t === e) return "Easter Sunday";
+  if (t < pentecost) return `${ord(weeks(e) + 1)} Sunday of Easter`;
+  if (t === pentecost) return "Day of Pentecost";
+  if (t === pentecost + 7 * DAY) return "Trinity Sunday";
+  if (t === advent - 7 * DAY) return "Christ the King Sunday";
+  return `${ord(weeks(pentecost))} Sunday after Pentecost`;
+}
+
+/** What the app shows at the top: the coming Sunday and the lectionary year. */
+export function seasonLabel(date: Date = new Date()): string {
+  const sunday = comingSunday(date);
+  return `${sundayName(sunday)} · Year ${lectionaryYear(sunday)}`;
+}

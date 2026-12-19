@@ -1,5 +1,5 @@
 import { useMemo, useState } from "preact/hooks";
-import { seasonOf } from "../season";
+import { seasonLabel, seasonOf } from "../season";
 import { go, href, useLibrary } from "../App";
 import { docDate, formatDate, list, str, type Doc, type Library } from "../library";
 import { getPref, setPref } from "../prefs";
@@ -66,7 +66,9 @@ export function LibraryView({ lib }: { lib: Library }) {
     <div class="page">
       <header class="topbar">
         <h1>Sermons</h1>
-        <span class="season-tag" title="Today's liturgical season sets the app's colors">{seasonOf().name}</span>
+        <span class="season-tag" title={`This Sunday in the Christian year. Today is in ${seasonOf().name}, which sets the app's colors.`}>
+          {seasonLabel()}
+        </span>
         <nav>
           <a href={href({ name: "log" })}>Sermon log</a>
           <a href={href({ name: "settings" })}>Settings</a>
