@@ -1,0 +1,101 @@
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { Library } from "./library";
+import { DemoStore } from "./storage/demo";
+import { DropboxStore, finishDropboxSignIn, isDropboxConnected } from "./storage/dropbox";
+import { LibraryView } from "./views/LibraryView";
+import { EditorView } from "./views/EditorView";
+import { PulpitView } from "./views/PulpitView";
+import { LogView } from "./views/LogView";
+import { SettingsView } from "./views/SettingsView";
+import { ImportView } from "./views/ImportView";
+
+/** Hash routes: #/  #/edit/<path>  #/pulpit/<path>  #/log/<year>  #/settings */
+export type Route =
+  | { name: "library" }
+  | { name: "edit"; path: string }
+  | { name: "pulpit"; path: string }
+  | { name: "log"; year?: string }
+  | { name: "settings" }
+  | { name: "import" };
+
+function parseRoute(hash: string): Route {
+  const [, name, ...rest] = hash.replace(/^#/, "").split("/");
+  const arg = decodeURIComponent(rest.join("/"));
+  if (name === "edit" && arg) return { name: "edit", path: arg };
+  if (name === "pulpit" && arg) return { name: "pulpit", path: arg };
+  if (name === "log") return { name: "log", year: arg || undefined };
+  if (name === "settings") return { name: "settings" };
+  if (name === "import") return { name: "import" };
+  return { name: "library" };
+}
+
+export function href(route: Route): string {
+  switch (route.name) {
+    case "edit":
+    case "pulpit":
+      return `#/${route.name}/${encodeURIComponent(route.path)}`;
+    case "log":
+      return `#/log/${route.year ?? ""}`;
+    case "settings":
+      return "#/settings";
+    case "import":
+      return "#/import";
+    default:
+      return "#/";
+  }
+}
+
+export function go(route: Route) {
+  location.hash = href(route);
+}
+
+export function useLibrary(lib: Library) {
+  const [, setTick] = useState(0);
+  useEffect(() => lib.subscribe(() => setTick((t) => t + 1)), [lib]);
+}
+
+export function App() {
+  const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
+  const [ready, setReady] = useState(false);
+  const [signInError, setSignInError] = useState<string>();
+  const [storeKind, setStoreKind] = useState<"demo" | "dropbox">("demo");
+
+  useEffect(() => {
+    const onHash = () => setRoute(parseRoute(location.hash));
+    addEventListener("hashchange", onHash);
+    finishDropboxSignIn()
+      .catch((e: unknown) => setSignInError(e instanceof Error ? e.message : String(e)))
+      .finally(() => {
+        setStoreKind(isDropboxConnected() ? "dropbox" : "demo");
+        setReady(true);
+      });
+    return () => removeEventListener("hashchange", onHash);
+  }, []);
+
+  const lib = useMemo(() => new Library(storeKind === "dropbox" ? new DropboxStore() : new DemoStore()), [storeKind]);
+
+  useEffect(() => {
+    if (!ready) return;
+    void lib.refresh();
+    // Pick up changes made on other devices when coming back to the app.
+    const onVisible = () => document.visibilityState === "visible" && void lib.refresh();
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [lib, ready]);
+
+  if (!ready) return <div class="splash">Loading…</div>;
+
+  const onStoreChanged = () => setStoreKind(isDropboxConnected() ? "dropbox" : "demo");
+
+  return (
+    <>
+      {signInError && <div class="banner error">{signInError}</div>}
+      {route.name === "library" && <LibraryView lib={lib} />}
+      {route.name === "edit" && <EditorView key={route.path} lib={lib} path={route.path} />}
+      {route.name === "pulpit" && <PulpitView lib={lib} path={route.path} />}
+      {route.name === "log" && <LogView lib={lib} year={route.year} />}
+      {route.name === "settings" && <SettingsView lib={lib} onStoreChanged={onStoreChanged} />}
+      {route.name === "import" && <ImportView lib={lib} />}
+    </>
+  );
+}

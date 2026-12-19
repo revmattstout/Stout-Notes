@@ -1,0 +1,11 @@
+{
+  "name": "Stout Notes",
+  "short_name": "Stout Notes",
+  "description": "Write, file and preach sermons.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f4ee",
+  "theme_color": "#f7f4ee",
+  "icons": [{ "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

@@ -1,0 +1,171 @@
+import { useMemo, useState } from "preact/hooks";
+import { go, href, useLibrary } from "../App";
+import { docDate, formatDate, list, str, type Doc, type Library } from "../library";
+import { getPref, setPref } from "../prefs";
+
+const BOOK_ORDER = [
+  "Genesis", "Exodus", "Leviticus", "Numbers", "Deuteronomy", "Joshua", "Judges", "Ruth", "1 Samuel", "2 Samuel",
+  "1 Kings", "2 Kings", "1 Chronicles", "2 Chronicles", "Ezra", "Nehemiah", "Esther", "Job", "Psalm", "Proverbs",
+  "Ecclesiastes", "Song of Solomon", "Isaiah", "Jeremiah", "Lamentations", "Ezekiel", "Daniel", "Hosea", "Joel",
+  "Amos", "Obadiah", "Jonah", "Micah", "Nahum", "Habakkuk", "Zephaniah", "Haggai", "Zechariah", "Malachi",
+  "Matthew", "Mark", "Luke", "John", "Acts", "Romans", "1 Corinthians", "2 Corinthians", "Galatians", "Ephesians",
+  "Philippians", "Colossians", "1 Thessalonians", "2 Thessalonians", "1 Timothy", "2 Timothy", "Titus", "Philemon",
+  "Hebrews", "James", "1 Peter", "2 Peter", "1 John", "2 John", "3 John", "Jude", "Revelation",
+];
+
+export function bookOf(scripture: string): string | undefined {
+  const m = /^((?:[123] )?[A-Za-z][A-Za-z ]*?) \d/.exec(scripture.trim());
+  return m ? m[1] : undefined;
+}
+
+type GroupBy = "year" | "book" | "series";
+
+export function LibraryView({ lib }: { lib: Library }) {
+  useLibrary(lib);
+  const [query, setQuery] = useState("");
+  const [groupBy, setGroupBy] = useState<GroupBy>(() => (getPref("stout-notes:group") as GroupBy) || "year");
+  const [creating, setCreating] = useState(false);
+
+  const sermons = lib.sermons();
+  const q = query.trim().toLowerCase();
+  const matches = useMemo(
+    () =>
+      q
+        ? sermons.filter((d) =>
+            [str(d.data.title), str(d.data.scripture), str(d.data.series), list(d.data.tags).join(" "), d.body]
+              .join("\n")
+              .toLowerCase()
+              .includes(q),
+          )
+        : sermons,
+    [sermons, q],
+  );
+
+  const current = matches.filter((d) => d.path.startsWith("Sermons/Current series/") || str(d.data.status) === "in progress");
+  const archive = matches.filter((d) => !current.includes(d));
+  const groups = group(archive, groupBy);
+
+  const newSermon = async () => {
+    setCreating(true);
+    try {
+      const doc = await lib.createSermon("New sermon");
+      go({ name: "edit", path: doc.path });
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const setGroup = (g: GroupBy) => {
+    setGroupBy(g);
+    setPref("stout-notes:group", g);
+  };
+
+  return (
+    <div class="page">
+      <header class="topbar">
+        <h1>Sermons</h1>
+        <nav>
+          <a href={href({ name: "log" })}>Sermon log</a>
+          <a href={href({ name: "settings" })}>Settings</a>
+          <button class="primary" onClick={newSermon} disabled={creating}>
+            New sermon
+          </button>
+        </nav>
+      </header>
+      <StatusLine lib={lib} />
+      <input
+        class="search"
+        type="search"
+        placeholder="Search titles, passages, series, tags and text"
+        value={query}
+        onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+      />
+
+      {current.length > 0 && (
+        <section>
+          <h2>Current series</h2>
+          <SermonList docs={current.sort((a, b) => str(a.data.created).localeCompare(str(b.data.created)))} />
+        </section>
+      )}
+
+      <section>
+        <div class="section-head">
+          <h2>Archive</h2>
+          <div class="segmented" role="group" aria-label="Group archive by">
+            {(["year", "book", "series"] as GroupBy[]).map((g) => (
+              <button key={g} class={groupBy === g ? "on" : ""} onClick={() => setGroup(g)}>
+                By {g}
+              </button>
+            ))}
+          </div>
+        </div>
+        {groups.map(([label, docs]) => (
+          <details key={label} open={!!q || groups.length <= 3}>
+            <summary>
+              {label} <span class="count">{docs.length}</span>
+            </summary>
+            <SermonList docs={docs} />
+          </details>
+        ))}
+        {!archive.length && <p class="muted">{q ? "No sermons match." : "No archived sermons yet."}</p>}
+      </section>
+    </div>
+  );
+}
+
+function group(docs: Doc[], by: GroupBy): [string, Doc[]][] {
+  const map = new Map<string, Doc[]>();
+  for (const d of docs) {
+    const key =
+      by === "year"
+        ? docDate(d).slice(0, 4) || "Undated"
+        : by === "book"
+          ? bookOf(str(d.data.scripture)) ?? "No passage"
+          : str(d.data.series) || "No series";
+    const l = map.get(key) ?? [];
+    l.push(d);
+    map.set(key, l);
+  }
+  const entries = [...map.entries()];
+  for (const [, l] of entries) l.sort((a, b) => docDate(b).localeCompare(docDate(a)));
+  if (by === "year") entries.sort((a, b) => b[0].localeCompare(a[0]));
+  else if (by === "book")
+    entries.sort((a, b) => rank(a[0]) - rank(b[0]));
+  else entries.sort((a, b) => a[0].localeCompare(b[0]));
+  return entries;
+}
+
+function rank(book: string): number {
+  const i = BOOK_ORDER.indexOf(book === "Psalms" ? "Psalm" : book);
+  return i < 0 ? 999 : i;
+}
+
+function SermonList({ docs }: { docs: Doc[] }) {
+  return (
+    <ul class="sermons">
+      {docs.map((d) => (
+        <li key={d.path}>
+          <a href={href({ name: "edit", path: d.path })}>
+            <span class="title">{str(d.data.title)}</span>
+            <span class="meta">
+              {[str(d.data.scripture), str(d.data.series), docDate(d) && formatDate(docDate(d))].filter(Boolean).join(" · ")}
+            </span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function StatusLine({ lib }: { lib: Library }) {
+  const s = lib.status;
+  const where = lib.store.kind === "demo" ? "Sample library in this browser. Connect Dropbox in Settings to use your sermons." : "";
+  if (s.kind === "loading" && s.total > 0)
+    return (
+      <p class="status">
+        Syncing from Dropbox: {s.done} of {s.total}
+      </p>
+    );
+  if (s.kind === "error") return <p class="status error">{s.message}</p>;
+  return where ? <p class="status">{where}</p> : null;
+}
