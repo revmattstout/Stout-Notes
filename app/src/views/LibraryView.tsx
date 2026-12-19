@@ -1,5 +1,5 @@
 import { useMemo, useState } from "preact/hooks";
-import { seasonLabel, seasonOf } from "../season";
+import { seasonIcon, seasonLabel, seasonOf } from "../season";
 import { go, href, useLibrary } from "../App";
 import { docDate, formatDate, list, str, type Doc, type Library } from "../library";
 import { getPref, setPref } from "../prefs";
@@ -65,13 +65,15 @@ export function LibraryView({ lib }: { lib: Library }) {
   return (
     <div class="page">
       <header class="topbar">
-        <h1 class="with-logo">
-          <img class="logo" src={`${import.meta.env.BASE_URL}icon.svg`} alt="Stout Notes" width={40} height={40} />
-          Sermons
-        </h1>
-        <span class="season-tag" title={`This Sunday in the Christian year. Today is in ${seasonOf().name}, which sets the app's colors.`}>
-          {seasonLabel()}
-        </span>
+        <div class="heading">
+          <h1 class="with-logo">
+            <img class="logo" src={seasonIcon()} alt="Stout Notes" width={40} height={40} />
+            Sermons
+          </h1>
+          <span class="season-tag" title={`This Sunday in the Christian year. Today is in ${seasonOf().name}, which sets the app's colors.`}>
+            {seasonLabel()}
+          </span>
+        </div>
         <nav>
           <a href={href({ name: "log" })}>Sermon log</a>
           <a href={href({ name: "settings" })}>Settings</a>

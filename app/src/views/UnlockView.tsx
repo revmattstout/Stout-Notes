@@ -1,3 +1,4 @@
+import { seasonIcon } from "../season";
 import { useState } from "preact/hooks";
 import { setSessionOnly } from "../prefs";
 import { setReadwiseToken } from "../readwise";
@@ -31,7 +32,7 @@ export function UnlockView({ vault, onUnlocked, onSkip }: { vault: Vault; onUnlo
   return (
     <div class="unlock">
       <form class="unlock-card" onSubmit={unlock}>
-        <img src={`${import.meta.env.BASE_URL}icon-192.png`} alt="" width={72} height={72} />
+        <img src={seasonIcon()} alt="" width={72} height={72} />
         <h1>Stout Notes</h1>
         <p class="muted">Enter your password to open your sermons.</p>
         <input
