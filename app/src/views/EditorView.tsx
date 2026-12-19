@@ -9,6 +9,7 @@ import { Markdown } from "@tiptap/markdown";
 import { Typography } from "@tiptap/extension-typography";
 import { findScripture } from "../../../src/scripture";
 import { safeFileName } from "../../../src/paths";
+import { setPopout } from "../popout";
 import { go, href, useLibrary } from "../App";
 import { formatDate, isOccasion, isReadwise, isReference, list, occasionKind, nextSunday, str, type Doc, type Library } from "../library";
 
@@ -174,6 +175,19 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
         <nav>
           <button class="danger-quiet" onClick={() => void remove()}>
             Delete
+          </button>
+          <button
+            title="Keep this note open at the side while you work on another"
+            onClick={async () => {
+              await save();
+              setPopout(docRef.current!.path);
+              go({ name: home });
+            }}
+          >
+            Pop out
+          </button>
+          <button title="Open another note beside this one" onClick={() => setPopout("")}>
+            Side by side
           </button>
           <button
             class="primary"
