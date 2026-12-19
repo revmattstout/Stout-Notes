@@ -168,6 +168,18 @@ export class DropboxStore implements LibraryStore {
     return { text: await res.text(), rev: meta.rev ?? "" };
   }
 
+  async readBytes(path: string): Promise<Uint8Array> {
+    const token = await this.token();
+    const res = await withRetry(() =>
+      fetch(`${CONTENT}/files/download`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}`, "Dropbox-API-Arg": headerArg({ path: dbx(path) }) },
+      }),
+    );
+    if (!res.ok) throw new DropboxError(res.status, await res.text());
+    return new Uint8Array(await res.arrayBuffer());
+  }
+
   private async upload(arg: unknown, data: string | Uint8Array): Promise<Response> {
     const token = await this.token();
     const body = typeof data === "string" ? new TextEncoder().encode(data) : data;

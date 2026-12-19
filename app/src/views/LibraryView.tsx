@@ -2,6 +2,7 @@ import { useMemo, useState } from "preact/hooks";
 import { go, href, useLibrary } from "../App";
 import { docDate, formatDate, list, str, type Doc, type Library } from "../library";
 import { getPref, setPref } from "../prefs";
+import { PdfCalendar } from "./PdfCalendar";
 
 const BOOK_ORDER = [
   "Genesis", "Exodus", "Leviticus", "Numbers", "Deuteronomy", "Joshua", "Judges", "Ruth", "1 Samuel", "2 Samuel",
@@ -162,6 +163,7 @@ export function ReferenceView({ lib }: { lib: Library }) {
       </header>
       <StatusLine lib={lib} />
       <Tabs on="reference" />
+      <PdfCalendar lib={lib} docs={lib.reference()} />
       <input
         class="search"
         type="search"

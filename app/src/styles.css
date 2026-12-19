@@ -56,6 +56,14 @@ section h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin: 4px 0 14px; }
 .tabs a { padding: 10px 14px; text-decoration: none; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; font-weight: 500; }
 .tabs a.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 600; }
+.calendar { margin-bottom: 18px; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.calendar-head a { font-weight: 600; text-decoration: none; }
+.calendar .pager { display: inline-flex; align-items: center; gap: 10px; }
+.calendar .pager button { min-width: 40px; font-size: 1.3rem; line-height: 1; }
+.calendar-page { min-height: 120px; }
+.calendar-page p { padding: 16px; margin: 0; }
+.calendar-page canvas { display: block; }
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .segmented button { border: 0; border-radius: 0; min-height: 34px; background: var(--paper); }
 .segmented button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
