@@ -8,7 +8,7 @@ import { Markdown } from "@tiptap/markdown";
 import { findScripture } from "../../../src/scripture";
 import { safeFileName } from "../../../src/paths";
 import { go, href, useLibrary } from "../App";
-import { formatDate, list, nextSunday, str, type Doc, type Library } from "../library";
+import { formatDate, isReference, list, nextSunday, str, type Doc, type Library } from "../library";
 
 type SaveState = "saved" | "unsaved" | "saving" | "error";
 
@@ -101,6 +101,7 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
   const setField = (key: string, value: string | string[]) => update((d) => ({ ...d, data: { ...d.data, [key]: value } }));
   const preached = list(doc.data.preached).sort();
   const isCurrent = doc.path.startsWith("Sermons/Current series/");
+  const isRef = isReference(doc.path);
 
   const markPreached = async (date: string) => {
     if (!date) return;
@@ -127,8 +128,8 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
   return (
     <div class="page editor-page">
       <header class="topbar">
-        <a href="#/" class="back" onClick={() => void save()}>
-          ← Sermons
+        <a href={href({ name: isRef ? "reference" : "library" })} class="back" onClick={() => void save()}>
+          {isRef ? "← Reference material" : "← Sermons"}
         </a>
         <span class={`save-state ${saveState}`}>
           {{ saved: "Saved", unsaved: "Editing…", saving: "Saving…", error: "Not saved" }[saveState]}
@@ -154,83 +155,85 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
       <input
         class="title-input"
         value={str(doc.data.title)}
-        placeholder="Sermon title"
+        placeholder={isRef ? "Title" : "Sermon title"}
         onInput={(e) => {
           const title = (e.target as HTMLInputElement).value;
           update((d) => {
             const data: Doc["data"] = { ...d.data, title };
             // Fill in the passage from the title if it names one and none is set yet.
-            if (!str(d.data.scripture)) data.scripture = findScripture(title) ?? "";
+            if (!isRef && !str(d.data.scripture)) data.scripture = findScripture(title) ?? "";
             return { ...d, data };
           });
         }}
       />
 
-      <details class="fields" open={isCurrent}>
-        <summary>
-          {[str(doc.data.scripture), str(doc.data.series), preached.length ? `Preached ${preached.map(formatDate).join(", ")}` : "Not yet preached"]
-            .filter(Boolean)
-            .join(" · ")}
-        </summary>
-        <div class="field-grid">
-          <label>
-            Scripture
-            <input value={str(doc.data.scripture)} placeholder="Luke 15:11-32" onInput={(e) => setField("scripture", (e.target as HTMLInputElement).value)} />
-          </label>
-          <label>
-            Series
-            <input value={str(doc.data.series)} onInput={(e) => setField("series", (e.target as HTMLInputElement).value)} />
-          </label>
-          <label>
-            Series description
-            <input
-              value={str(doc.data.series_description)}
-              placeholder="A series on the parables of Jesus"
-              onInput={(e) => setField("series_description", (e.target as HTMLInputElement).value)}
-            />
-          </label>
-          <label>
-            Church
-            <input value={str(doc.data.church)} onInput={(e) => setField("church", (e.target as HTMLInputElement).value)} />
-          </label>
-          <label>
-            Tags
-            <input
-              value={list(doc.data.tags).join(", ")}
-              placeholder="grace, forgiveness"
-              onChange={(e) =>
-                setField(
-                  "tags",
-                  (e.target as HTMLInputElement).value
-                    .split(",")
-                    .map((t) => t.trim())
-                    .filter(Boolean),
-                )
-              }
-            />
-          </label>
-        </div>
-        <div class="preached">
-          <span>Preached:</span>
-          {preached.map((p) => (
-            <span class="chip" key={p}>
-              {formatDate(p)}
-              <button
-                aria-label={`Remove ${p}`}
-                onClick={() => setField("preached", preached.filter((x) => x !== p))}
-              >
-                ×
+      {!isRef && (
+        <details class="fields" open={isCurrent}>
+          <summary>
+            {[str(doc.data.scripture), str(doc.data.series), preached.length ? `Preached ${preached.map(formatDate).join(", ")}` : "Not yet preached"]
+              .filter(Boolean)
+              .join(" · ")}
+          </summary>
+          <div class="field-grid">
+            <label>
+              Scripture
+              <input value={str(doc.data.scripture)} placeholder="Luke 15:11-32" onInput={(e) => setField("scripture", (e.target as HTMLInputElement).value)} />
+            </label>
+            <label>
+              Series
+              <input value={str(doc.data.series)} onInput={(e) => setField("series", (e.target as HTMLInputElement).value)} />
+            </label>
+            <label>
+              Series description
+              <input
+                value={str(doc.data.series_description)}
+                placeholder="A series on the parables of Jesus"
+                onInput={(e) => setField("series_description", (e.target as HTMLInputElement).value)}
+              />
+            </label>
+            <label>
+              Church
+              <input value={str(doc.data.church)} onInput={(e) => setField("church", (e.target as HTMLInputElement).value)} />
+            </label>
+            <label>
+              Tags
+              <input
+                value={list(doc.data.tags).join(", ")}
+                placeholder="grace, forgiveness"
+                onChange={(e) =>
+                  setField(
+                    "tags",
+                    (e.target as HTMLInputElement).value
+                      .split(",")
+                      .map((t) => t.trim())
+                      .filter(Boolean),
+                  )
+                }
+              />
+            </label>
+          </div>
+          <div class="preached">
+            <span>Preached:</span>
+            {preached.map((p) => (
+              <span class="chip" key={p}>
+                {formatDate(p)}
+                <button
+                  aria-label={`Remove ${p}`}
+                  onClick={() => setField("preached", preached.filter((x) => x !== p))}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+            <PreachedPicker onPick={markPreached} />
+            {!isCurrent && (
+              <button class="copy-current" onClick={() => void copyToCurrent()}>
+                Copy to current series
               </button>
-            </span>
-          ))}
-          <PreachedPicker onPick={markPreached} />
-          {!isCurrent && (
-            <button class="copy-current" onClick={() => void copyToCurrent()}>
-              Copy to current series
-            </button>
-          )}
-        </div>
-      </details>
+            )}
+          </div>
+        </details>
+      )}
 
       <RichEditor
         markdown={doc.body}

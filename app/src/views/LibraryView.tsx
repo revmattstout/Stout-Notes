@@ -73,6 +73,7 @@ export function LibraryView({ lib }: { lib: Library }) {
         </nav>
       </header>
       <StatusLine lib={lib} />
+      <Tabs on="library" />
       <input
         class="search"
         type="search"
@@ -109,6 +110,76 @@ export function LibraryView({ lib }: { lib: Library }) {
         ))}
         {!archive.length && <p class="muted">{q ? "No sermons match." : "No archived sermons yet."}</p>}
       </section>
+    </div>
+  );
+}
+
+function Tabs({ on }: { on: "library" | "reference" }) {
+  return (
+    <nav class="tabs" aria-label="Sections">
+      <a href={href({ name: "library" })} class={on === "library" ? "on" : ""}>
+        Sermons
+      </a>
+      <a href={href({ name: "reference" })} class={on === "reference" ? "on" : ""}>
+        Reference material
+      </a>
+    </nav>
+  );
+}
+
+/** Notes kept close at hand that aren't sermons: templates, calendars, checklists. */
+export function ReferenceView({ lib }: { lib: Library }) {
+  useLibrary(lib);
+  const [query, setQuery] = useState("");
+  const [creating, setCreating] = useState(false);
+  const q = query.trim().toLowerCase();
+  const docs = lib
+    .reference()
+    .filter((d) => !q || [str(d.data.title), list(d.data.tags).join(" "), d.body].join("\n").toLowerCase().includes(q))
+    .sort((a, b) => str(a.data.title).localeCompare(str(b.data.title)));
+
+  const newNote = async () => {
+    setCreating(true);
+    try {
+      const doc = await lib.createReference("New note");
+      go({ name: "edit", path: doc.path });
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  return (
+    <div class="page">
+      <header class="topbar">
+        <h1>Reference material</h1>
+        <nav>
+          <a href={href({ name: "log" })}>Sermon log</a>
+          <a href={href({ name: "settings" })}>Settings</a>
+          <button class="primary" onClick={newNote} disabled={creating}>
+            New note
+          </button>
+        </nav>
+      </header>
+      <StatusLine lib={lib} />
+      <Tabs on="reference" />
+      <input
+        class="search"
+        type="search"
+        placeholder="Search reference material"
+        value={query}
+        onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+      />
+      <ul class="sermons">
+        {docs.map((d) => (
+          <li key={d.path}>
+            <a href={href({ name: "edit", path: d.path })}>
+              <span class="title">{str(d.data.title)}</span>
+              {list(d.data.tags).length > 0 && <span class="meta">{list(d.data.tags).join(", ")}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+      {!docs.length && <p class="muted">{q ? "Nothing matches." : "No reference material yet."}</p>}
     </div>
   );
 }

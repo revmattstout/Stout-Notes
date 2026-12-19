@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { Library } from "./library";
 import { DemoStore } from "./storage/demo";
 import { DropboxStore, finishDropboxSignIn, isDropboxConnected } from "./storage/dropbox";
-import { LibraryView } from "./views/LibraryView";
+import { LibraryView, ReferenceView } from "./views/LibraryView";
 import { EditorView } from "./views/EditorView";
 import { PulpitView } from "./views/PulpitView";
 import { LogView } from "./views/LogView";
@@ -12,6 +12,7 @@ import { ImportView } from "./views/ImportView";
 /** Hash routes: #/  #/edit/<path>  #/pulpit/<path>  #/log/<year>  #/settings */
 export type Route =
   | { name: "library" }
+  | { name: "reference" }
   | { name: "edit"; path: string }
   | { name: "pulpit"; path: string }
   | { name: "log"; year?: string }
@@ -25,6 +26,7 @@ function parseRoute(hash: string): Route {
   if (name === "pulpit" && arg) return { name: "pulpit", path: arg };
   if (name === "log") return { name: "log", year: arg || undefined };
   if (name === "settings") return { name: "settings" };
+  if (name === "reference") return { name: "reference" };
   if (name === "import") return { name: "import" };
   return { name: "library" };
 }
@@ -38,6 +40,8 @@ export function href(route: Route): string {
       return `#/log/${route.year ?? ""}`;
     case "settings":
       return "#/settings";
+    case "reference":
+      return "#/reference";
     case "import":
       return "#/import";
     default:
@@ -91,6 +95,7 @@ export function App() {
     <>
       {signInError && <div class="banner error">{signInError}</div>}
       {route.name === "library" && <LibraryView lib={lib} />}
+      {route.name === "reference" && <ReferenceView lib={lib} />}
       {route.name === "edit" && <EditorView key={route.path} lib={lib} path={route.path} />}
       {route.name === "pulpit" && <PulpitView lib={lib} path={route.path} />}
       {route.name === "log" && <LogView lib={lib} year={route.year} />}
