@@ -1,0 +1,224 @@
+// The in-memory library: every sermon and note, parsed, kept in sync with the store.
+// Files are cached in IndexedDB by revision, so opening the app only downloads
+// what changed since last time (important with 500+ sermons on a phone).
+
+import { readFrontMatter, writeFrontMatter, type FrontMatter } from "../../src/frontmatter";
+import { safeFileName } from "../../src/paths";
+import type { LibraryStore } from "./storage/types";
+
+export interface Doc {
+  path: string;
+  rev: string;
+  data: FrontMatter;
+  body: string;
+}
+
+export type Status = { kind: "idle" } | { kind: "loading"; done: number; total: number } | { kind: "error"; message: string };
+
+// ------------------------------------------------------------- IndexedDB cache
+
+const DB_NAME = "stout-notes";
+const STORE = "files";
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = () => req.result.createObjectStore(STORE);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function cacheGetAll(prefix: string): Promise<Map<string, { rev: string; text: string }>> {
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const out = new Map<string, { rev: string; text: string }>();
+    const req = db.transaction(STORE).objectStore(STORE).openCursor();
+    req.onsuccess = () => {
+      const c = req.result;
+      if (!c) return resolve(out);
+      const key = String(c.key);
+      if (key.startsWith(prefix)) out.set(key.slice(prefix.length), c.value);
+      c.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function cachePut(prefix: string, path: string, rev: string, text: string) {
+  const db = await openDb();
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put({ rev, text }, prefix + path);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function cacheDelete(prefix: string, path: string) {
+  const db = await openDb();
+  return new Promise<void>((resolve) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).delete(prefix + path);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+}
+
+// ------------------------------------------------------------- library
+
+export class Library {
+  docs = new Map<string, Doc>();
+  status: Status = { kind: "idle" };
+  private listeners = new Set<() => void>();
+  private prefix: string;
+
+  constructor(public store: LibraryStore) {
+    this.prefix = store.kind + ":";
+  }
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private emit() {
+    for (const fn of this.listeners) fn();
+  }
+
+  /** Loads everything, showing cached copies at once and then fetching what changed. */
+  async refresh(): Promise<void> {
+    try {
+      const cached = await cacheGetAll(this.prefix).catch(() => new Map<string, { rev: string; text: string }>());
+      if (!this.docs.size) {
+        for (const [path, c] of cached) this.docs.set(path, parse(path, c.rev, c.text));
+        if (this.docs.size) this.emit();
+      }
+      const metas = await this.store.list();
+      const live = new Set(metas.map((m) => m.path));
+      for (const path of [...this.docs.keys()]) {
+        if (!live.has(path)) {
+          this.docs.delete(path);
+          void cacheDelete(this.prefix, path);
+        }
+      }
+      const stale = metas.filter((m) => this.docs.get(m.path)?.rev !== m.rev);
+      let done = 0;
+      this.status = { kind: "loading", done, total: stale.length };
+      this.emit();
+      // A few downloads at a time: fast, without tripping Dropbox's rate limits.
+      const queue = [...stale];
+      const worker = async () => {
+        for (let m = queue.shift(); m; m = queue.shift()) {
+          const { text, rev } = await this.store.read(m.path);
+          this.docs.set(m.path, parse(m.path, rev || m.rev, text));
+          await cachePut(this.prefix, m.path, rev || m.rev, text).catch(() => undefined);
+          done++;
+          this.status = { kind: "loading", done, total: stale.length };
+          if (done % 10 === 0 || done === stale.length) this.emit();
+        }
+      };
+      await Promise.all(Array.from({ length: 6 }, worker));
+      this.status = { kind: "idle" };
+      this.emit();
+    } catch (err) {
+      this.status = { kind: "error", message: err instanceof Error ? err.message : String(err) };
+      this.emit();
+    }
+  }
+
+  /** Saves a document. Returns the path it ended up at (a conflict copy if another device saved first). */
+  async save(doc: Doc): Promise<{ doc: Doc; conflictCopy?: string }> {
+    const text = serialize(doc);
+    const r = await this.store.write(doc.path, text, doc.rev || undefined);
+    const saved: Doc = { ...doc, path: r.path, rev: r.rev };
+    this.docs.set(saved.path, saved);
+    await cachePut(this.prefix, saved.path, saved.rev, text).catch(() => undefined);
+    this.emit();
+    return { doc: saved, conflictCopy: r.conflictCopy };
+  }
+
+  async move(doc: Doc, to: string): Promise<Doc> {
+    const m = await this.store.move(doc.path, to);
+    this.docs.delete(doc.path);
+    void cacheDelete(this.prefix, doc.path);
+    const moved: Doc = { ...doc, path: m.path, rev: m.rev };
+    this.docs.set(moved.path, moved);
+    await cachePut(this.prefix, moved.path, moved.rev, serialize(moved)).catch(() => undefined);
+    this.emit();
+    return moved;
+  }
+
+  async createSermon(title: string): Promise<Doc> {
+    const today = localIsoDate(new Date());
+    const doc: Doc = {
+      path: uniquePath(this, `Sermons/Current series/${today} ${safeFileName(title || "New sermon")}.md`),
+      rev: "",
+      data: {
+        title: title || "New sermon",
+        type: "sermon",
+        status: "in progress",
+        preached: [],
+        scripture: "",
+        series: "",
+        church: "",
+        tags: [],
+        created: today,
+      },
+      body: "",
+    };
+    return (await this.save(doc)).doc;
+  }
+
+  sermons(): Doc[] {
+    return [...this.docs.values()].filter((d) => str(d.data.type) === "sermon");
+  }
+}
+
+function uniquePath(lib: Library, path: string): string {
+  let p = path;
+  for (let n = 2; lib.docs.has(p); n++) p = path.replace(/\.md$/, ` (${n}).md`);
+  return p;
+}
+
+export function parse(path: string, rev: string, text: string): Doc {
+  const { data, body } = readFrontMatter(text);
+  if (!data.title) data.title = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
+  if (!data.type) data.type = path.startsWith("Sermons/") ? "sermon" : path.startsWith("Sermon log/") ? "sermon log" : "note";
+  return { path, rev, data, body: body.replace(/^\n/, "") };
+}
+
+export function serialize(doc: Doc): string {
+  return writeFrontMatter(doc.data) + "\n" + doc.body.replace(/\s*$/, "\n");
+}
+
+export function str(v: unknown): string {
+  return typeof v === "string" ? v : "";
+}
+
+export function list(v: unknown): string[] {
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}
+
+export function localIsoDate(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** The coming Sunday (or today, if today is Sunday). */
+export function nextSunday(from = new Date()): string {
+  const d = new Date(from);
+  d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+  return localIsoDate(d);
+}
+
+/** Last preached date, or created date, for sorting and display. */
+export function docDate(d: Doc): string {
+  const p = list(d.data.preached).sort();
+  return p[p.length - 1] ?? str(d.data.created) ?? "";
+}
+
+export function formatDate(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso;
+  const [y, m, d] = iso.split("-").map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
+}

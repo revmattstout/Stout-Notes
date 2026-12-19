@@ -3,3 +3,4 @@ dist/
 # Real Evernote exports and import output stay out of git: they hold Matt's sermons.
 *.enex
 import-output/
+dist-app/

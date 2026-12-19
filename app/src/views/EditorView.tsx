@@ -1,0 +1,299 @@
+import { useEffect, useRef, useState } from "preact/hooks";
+import { Editor } from "@tiptap/core";
+import StarterKit from "@tiptap/starter-kit";
+import Image from "@tiptap/extension-image";
+import { TaskItem, TaskList } from "@tiptap/extension-list";
+import { Placeholder } from "@tiptap/extension-placeholder";
+import { Markdown } from "@tiptap/markdown";
+import { findScripture } from "../../../src/scripture";
+import { safeFileName } from "../../../src/paths";
+import { go, href, useLibrary } from "../App";
+import { formatDate, list, nextSunday, str, type Doc, type Library } from "../library";
+
+type SaveState = "saved" | "unsaved" | "saving" | "error";
+
+export function EditorView({ lib, path }: { lib: Library; path: string }) {
+  useLibrary(lib);
+  const loaded = lib.docs.get(path);
+  const [doc, setDoc] = useState<Doc | undefined>(loaded);
+  const [saveState, setSaveState] = useState<SaveState>("saved");
+  const [notice, setNotice] = useState<string>();
+  const docRef = useRef(doc);
+  const timer = useRef<number | undefined>(undefined);
+  const saving = useRef<Promise<void>>(Promise.resolve());
+
+  // The library may still be loading when the page opens.
+  useEffect(() => {
+    if (!doc && loaded) setDoc(loaded);
+  }, [loaded, doc]);
+
+  docRef.current = doc;
+
+  const save = () => {
+    window.clearTimeout(timer.current);
+    saving.current = saving.current.then(async () => {
+      const d = docRef.current;
+      if (!d) return;
+      setSaveState("saving");
+      try {
+        let { doc: saved, conflictCopy } = await lib.save(d);
+        // A sermon being written is named after its title; keep the file name in step when the title changes.
+        const wanted = `Sermons/Current series/${str(saved.data.created) || saved.path.slice(23, 33)} ${safeFileName(str(saved.data.title))}.md`;
+        if (!conflictCopy && saved.path.startsWith("Sermons/Current series/") && saved.path !== wanted) {
+          saved = await lib.move(saved, wanted);
+          history.replaceState(null, "", href({ name: "edit", path: saved.path }));
+        }
+        // Keep typing smooth: only take the new path and revision, not the text.
+        docRef.current = { ...docRef.current!, path: saved.path, rev: saved.rev };
+        setDoc(docRef.current);
+        if (conflictCopy) {
+          setNotice(
+            "This sermon was changed on another device while you were editing. Your version was saved as a separate copy, so nothing was lost.",
+          );
+          history.replaceState(null, "", href({ name: "edit", path: saved.path }));
+        }
+        setSaveState("saved");
+      } catch (e) {
+        setSaveState("error");
+        setNotice(e instanceof Error ? e.message : String(e));
+      }
+    });
+    return saving.current;
+  };
+
+  const update = (change: (d: Doc) => Doc) => {
+    if (!docRef.current) return;
+    docRef.current = change(docRef.current);
+    setDoc(docRef.current);
+    setSaveState("unsaved");
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(save, 1200);
+  };
+
+  // Save when leaving the page or the app.
+  useEffect(() => {
+    const flush = () => {
+      if (timer.current) {
+        window.clearTimeout(timer.current);
+        timer.current = undefined;
+        void save();
+      }
+    };
+    const onHidden = () => document.visibilityState === "hidden" && flush();
+    document.addEventListener("visibilitychange", onHidden);
+    addEventListener("pagehide", flush);
+    return () => {
+      flush();
+      document.removeEventListener("visibilitychange", onHidden);
+      removeEventListener("pagehide", flush);
+    };
+  }, []);
+
+  if (!doc) {
+    return (
+      <div class="page">
+        <a href="#/">← Sermons</a>
+        <p class="muted">{lib.status.kind === "loading" || !lib.docs.size ? "Loading…" : "This sermon could not be found."}</p>
+      </div>
+    );
+  }
+
+  const setField = (key: string, value: string | string[]) => update((d) => ({ ...d, data: { ...d.data, [key]: value } }));
+  const preached = list(doc.data.preached).sort();
+  const isCurrent = doc.path.startsWith("Sermons/Current series/");
+
+  const markPreached = async (date: string) => {
+    if (!date) return;
+    const dates = [...new Set([...preached, date])].sort();
+    update((d) => ({ ...d, data: { ...d.data, preached: dates, status: "preached" } }));
+    await save();
+    if (isCurrent && docRef.current) {
+      const d = docRef.current;
+      const first = dates[0];
+      const moved = await lib.move(d, `Sermons/Archive/${first.slice(0, 4)}/${first} ${safeFileName(str(d.data.title))}.md`);
+      docRef.current = moved;
+      setDoc(moved);
+      history.replaceState(null, "", href({ name: "edit", path: moved.path }));
+      setNotice(`Moved to the ${first.slice(0, 4)} archive.`);
+    }
+  };
+
+  return (
+    <div class="page editor-page">
+      <header class="topbar">
+        <a href="#/" class="back" onClick={() => void save()}>
+          ← Sermons
+        </a>
+        <span class={`save-state ${saveState}`}>
+          {{ saved: "Saved", unsaved: "Editing…", saving: "Saving…", error: "Not saved" }[saveState]}
+        </span>
+        <nav>
+          <button
+            class="primary"
+            onClick={async () => {
+              await save();
+              go({ name: "pulpit", path: docRef.current!.path });
+            }}
+          >
+            Pulpit mode
+          </button>
+        </nav>
+      </header>
+      {notice && (
+        <div class="banner" onClick={() => setNotice(undefined)}>
+          {notice}
+        </div>
+      )}
+
+      <input
+        class="title-input"
+        value={str(doc.data.title)}
+        placeholder="Sermon title"
+        onInput={(e) => {
+          const title = (e.target as HTMLInputElement).value;
+          update((d) => {
+            const data: Doc["data"] = { ...d.data, title };
+            // Fill in the passage from the title if it names one and none is set yet.
+            if (!str(d.data.scripture)) data.scripture = findScripture(title) ?? "";
+            return { ...d, data };
+          });
+        }}
+      />
+
+      <details class="fields" open={isCurrent}>
+        <summary>
+          {[str(doc.data.scripture), str(doc.data.series), preached.length ? `Preached ${preached.map(formatDate).join(", ")}` : "Not yet preached"]
+            .filter(Boolean)
+            .join(" · ")}
+        </summary>
+        <div class="field-grid">
+          <label>
+            Scripture
+            <input value={str(doc.data.scripture)} placeholder="Luke 15:11-32" onInput={(e) => setField("scripture", (e.target as HTMLInputElement).value)} />
+          </label>
+          <label>
+            Series
+            <input value={str(doc.data.series)} onInput={(e) => setField("series", (e.target as HTMLInputElement).value)} />
+          </label>
+          <label>
+            Church
+            <input value={str(doc.data.church)} onInput={(e) => setField("church", (e.target as HTMLInputElement).value)} />
+          </label>
+          <label>
+            Tags
+            <input
+              value={list(doc.data.tags).join(", ")}
+              placeholder="grace, forgiveness"
+              onChange={(e) =>
+                setField(
+                  "tags",
+                  (e.target as HTMLInputElement).value
+                    .split(",")
+                    .map((t) => t.trim())
+                    .filter(Boolean),
+                )
+              }
+            />
+          </label>
+        </div>
+        <div class="preached">
+          <span>Preached:</span>
+          {preached.map((p) => (
+            <span class="chip" key={p}>
+              {formatDate(p)}
+              <button
+                aria-label={`Remove ${p}`}
+                onClick={() => setField("preached", preached.filter((x) => x !== p))}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          <PreachedPicker onPick={markPreached} />
+        </div>
+      </details>
+
+      <RichEditor
+        markdown={doc.body}
+        onChange={(body) => update((d) => ({ ...d, body }))}
+      />
+    </div>
+  );
+}
+
+function PreachedPicker({ onPick }: { onPick: (date: string) => void }) {
+  const [date, setDate] = useState(nextSunday());
+  return (
+    <span class="picker">
+      <input type="date" value={date} onInput={(e) => setDate((e.target as HTMLInputElement).value)} />
+      <button onClick={() => onPick(date)}>Mark preached</button>
+    </span>
+  );
+}
+
+/** A word-processor style editor that reads and writes Markdown. */
+function RichEditor({ markdown, onChange }: { markdown: string; onChange: (md: string) => void }) {
+  const el = useRef<HTMLDivElement>(null);
+  const editorRef = useRef<Editor | undefined>(undefined);
+  const [, force] = useState(0);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    const editor = new Editor({
+      element: el.current!,
+      extensions: [
+        StarterKit.configure({ link: { openOnClick: false } }),
+        Image,
+        TaskList,
+        TaskItem.configure({ nested: true }),
+        Placeholder.configure({ placeholder: "Start writing…" }),
+        Markdown,
+      ],
+      content: markdown,
+      contentType: "markdown",
+      onUpdate: ({ editor }) => onChangeRef.current(editor.getMarkdown()),
+      onSelectionUpdate: () => force((n) => n + 1),
+      onTransaction: () => force((n) => n + 1),
+    });
+    editorRef.current = editor;
+    force((n) => n + 1); // show the toolbar now that the editor exists
+    return () => editor.destroy();
+  }, []);
+
+  const e = editorRef.current;
+  const btn = (label: string, title: string, active: boolean, run: () => void) => (
+    <button
+      type="button"
+      title={title}
+      aria-label={title}
+      class={active ? "on" : ""}
+      onMouseDown={(ev) => ev.preventDefault()}
+      onClick={run}
+    >
+      {label}
+    </button>
+  );
+
+  return (
+    <div class="rich">
+      {e && (
+        <div class="toolbar" role="toolbar">
+          {btn("B", "Bold", e.isActive("bold"), () => e.chain().focus().toggleBold().run())}
+          {btn("I", "Italic", e.isActive("italic"), () => e.chain().focus().toggleItalic().run())}
+          {btn("U", "Underline", e.isActive("underline"), () => e.chain().focus().toggleUnderline().run())}
+          {btn("H1", "Big heading", e.isActive("heading", { level: 2 }), () => e.chain().focus().toggleHeading({ level: 2 }).run())}
+          {btn("H2", "Small heading", e.isActive("heading", { level: 3 }), () => e.chain().focus().toggleHeading({ level: 3 }).run())}
+          {btn("•", "Bulleted list", e.isActive("bulletList"), () => e.chain().focus().toggleBulletList().run())}
+          {btn("1.", "Numbered list", e.isActive("orderedList"), () => e.chain().focus().toggleOrderedList().run())}
+          {btn("☐", "Checklist", e.isActive("taskList"), () => e.chain().focus().toggleTaskList().run())}
+          {btn("❝", "Quote", e.isActive("blockquote"), () => e.chain().focus().toggleBlockquote().run())}
+          {btn("—", "Page divider", false, () => e.chain().focus().setHorizontalRule().run())}
+          {btn("↶", "Undo", false, () => e.chain().focus().undo().run())}
+          {btn("↷", "Redo", false, () => e.chain().focus().redo().run())}
+        </div>
+      )}
+      <div ref={el} class="prose" />
+    </div>
+  );
+}

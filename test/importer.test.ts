@@ -99,4 +99,12 @@ describe("Evernote import", () => {
     expect(unmatched).toEqual(["Guest preacher", "A Sermon That Was Deleted"]);
     expect(textAt("Import report.md")).toContain("A Sermon That Was Deleted");
   });
+
+  it("matches a log link that leaves off the passage in brackets", () => {
+    const r = importLibrary([
+      { name: "A", role: "archive", notes: parseEnex(enex([{ title: "Love Is Patient (1 Cor. 13)", html: "<div>x</div>" }])) },
+      { name: "L", role: "log", notes: parseEnex(enex([{ title: "2021", html: `<div>5/2 - <a href="evernote:///view/1/s1/z/z/">Love is patient</a></div>` }])) },
+    ]);
+    expect(r.report.logEntries[0].matchedPath).toBe("Sermons/Archive/2021/2021-05-02 Love Is Patient (1 Cor. 13).md");
+  });
 });

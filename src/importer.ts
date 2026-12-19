@@ -284,6 +284,10 @@ function normalizeTitle(s: string): string {
     .trim();
 }
 
+function shortTitle(s: string): string {
+  return normalizeTitle(s.replace(/\([^)]*\)|\[[^\]]*\]/g, " "));
+}
+
 function bigrams(s: string): Map<string, number> {
   const m = new Map<string, number>();
   for (let i = 0; i < s.length - 1; i++) {
@@ -305,14 +309,20 @@ function similarity(a: string, b: string): number {
 
 class TitleMatcher {
   private byTitle = new Map<string, Item[]>();
+  /** Titles without their bracketed parts, e.g. "Love Is Patient (1 Cor. 13)" -> "love is patient". */
+  private byShortTitle = new Map<string, Item[]>();
   private byHref = new Map<string, Item>();
 
   constructor(private items: Item[]) {
     for (const item of items) {
-      const key = normalizeTitle(item.note.title);
-      const list = this.byTitle.get(key) ?? [];
-      list.push(item);
-      this.byTitle.set(key, list);
+      for (const [map, key] of [
+        [this.byTitle, normalizeTitle(item.note.title)],
+        [this.byShortTitle, shortTitle(item.note.title)],
+      ] as const) {
+        const list = map.get(key) ?? [];
+        list.push(item);
+        map.set(key, list);
+      }
     }
   }
 
@@ -323,8 +333,11 @@ class TitleMatcher {
     const key = normalizeTitle(text);
     let found: { item: Item; how: LogEntry["how"] } | undefined;
     const exact = this.byTitle.get(key);
+    const short = this.byShortTitle.get(shortTitle(text));
     if (exact?.length) {
       found = { item: pickByDate(exact, onDate), how: "exact title" };
+    } else if (short?.length && shortTitle(text).length >= 6) {
+      found = { item: pickByDate(short, onDate), how: "close title" };
     } else if (key.length >= 4) {
       let best: Item | undefined;
       let bestScore = 0;
