@@ -214,7 +214,8 @@ a.button { display: inline-flex; align-items: center; min-height: 40px; padding:
 a.button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .steps li { margin-bottom: 14px; }
 
-.season-tag { order: 1; flex-basis: 100%; margin-top: -8px; color: var(--accent); font-size: 0.85rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.topbar .heading { flex: 1; min-width: 0; }
+.season-tag { display: block; margin-top: 4px; color: var(--accent); font-size: 0.85rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
 .preached.planned { padding-bottom: 6px; }
 .preached.planned label { display: inline-flex; align-items: center; gap: 8px; }
 .preached.planned input { width: auto; }
@@ -287,3 +288,4 @@ body.has-popout .sheet { padding-left: clamp(16px, 4vw, 56px); padding-right: cl
 
 .topbar h1.with-logo { display: flex; align-items: center; gap: 10px; }
 .topbar h1 .logo { width: 40px; height: 40px; border-radius: 9px; flex: none; }
+@media (max-width: 600px) { .topbar .heading { flex-basis: 100%; } }

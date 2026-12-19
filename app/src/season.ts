@@ -96,7 +96,17 @@ export function applySeason(date: Date = new Date()): Season {
   root.setProperty("--accent", s.accent);
   root.setProperty("--accent-soft", s.soft);
   document.documentElement.dataset.season = s.color;
+  // The browser-tab icon, and the icon used when the app is next added to a home screen or Dock.
+  const set = (sel: string, file: string) => document.querySelector<HTMLLinkElement>(sel)?.setAttribute("href", `${import.meta.env.BASE_URL}season/${file}`);
+  set('link[rel="icon"][type="image/svg+xml"]', `icon-${s.color}.svg`);
+  set('link[rel="icon"][type="image/png"]', `icon-${s.color}-192.png`);
+  set('link[rel="apple-touch-icon"]', `icon-${s.color}-180.png`);
   return s;
+}
+
+/** The app icon in the colors of the season. */
+export function seasonIcon(date: Date = new Date()): string {
+  return `${import.meta.env.BASE_URL}season/icon-${seasonOf(date).color}.svg`;
 }
 
 const ORDINALS = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth", "Tenth", "Eleventh", "Twelfth", "Thirteenth", "Fourteenth", "Fifteenth", "Sixteenth", "Seventeenth", "Eighteenth", "Nineteenth", "Twentieth", "Twenty-first", "Twenty-second", "Twenty-third", "Twenty-fourth", "Twenty-fifth", "Twenty-sixth", "Twenty-seventh", "Twenty-eighth", "Twenty-ninth"];
