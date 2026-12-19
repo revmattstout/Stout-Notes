@@ -226,6 +226,10 @@ export class DropboxStore implements LibraryStore {
     });
     return { path: lib(r.metadata.path_display), rev: r.metadata.rev };
   }
+
+  async remove(path: string): Promise<void> {
+    await this.rpc("files/delete_v2", { path: dbx(path) });
+  }
 }
 
 export class DropboxError extends Error {

@@ -119,6 +119,22 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
     }
   };
 
+  const remove = async () => {
+    const d = docRef.current ?? doc;
+    const what = isRef ? "note" : "sermon";
+    if (!confirm(`Delete the ${what} "${str(d.data.title)}"?\n\nIf you change your mind, you can restore it from Deleted files on dropbox.com.`)) return;
+    // Drop any pending autosave, so leaving the page can't write the file back.
+    window.clearTimeout(timer.current);
+    timer.current = undefined;
+    await saving.current.catch(() => undefined);
+    try {
+      await lib.remove(docRef.current ?? d);
+      go({ name: isRef ? "reference" : "library" });
+    } catch (e) {
+      setNotice(`Could not delete: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
   const copyToCurrent = async () => {
     await save();
     const copy = await lib.copyToCurrentSeries(docRef.current ?? doc);
@@ -135,6 +151,9 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
           {{ saved: "Saved", unsaved: "Editing…", saving: "Saving…", error: "Not saved" }[saveState]}
         </span>
         <nav>
+          <button class="danger-quiet" onClick={() => void remove()}>
+            Delete
+          </button>
           <button
             class="primary"
             onClick={async () => {

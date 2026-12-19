@@ -26,4 +26,6 @@ export interface LibraryStore {
   /** Adds a new file (text or binary, e.g. an attachment). Fails if the path is taken. */
   add(path: string, data: string | Uint8Array): Promise<void>;
   move(from: string, to: string): Promise<FileMeta>;
+  /** Deletes a file. In Dropbox it goes to Deleted files, where it can be restored. */
+  remove(path: string): Promise<void>;
 }
