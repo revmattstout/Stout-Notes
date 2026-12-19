@@ -240,7 +240,17 @@ export class Library {
   }
 
   sermons(): Doc[] {
-    return [...this.docs.values()].filter((d) => str(d.data.type) === "sermon" && !isReference(d.path));
+    return [...this.docs.values()].filter((d) => str(d.data.type) === "sermon" && !isReference(d.path) && !isReadwise(d.path));
+  }
+
+  /** Notes made from Readwise highlights, one per book or article. */
+  readwise(): Doc[] {
+    return [...this.docs.values()].filter((d) => isReadwise(d.path) && d.path.endsWith(".md"));
+  }
+
+  /** A path like this one that no note uses yet. */
+  freePath(path: string): string {
+    return uniquePath(this, path);
   }
 
   /** Notes kept for reference (templates, calendars, checklists): everything in the Reference folder. */
@@ -271,6 +281,12 @@ export function isReference(path: string): boolean {
   return path.startsWith(`${REFERENCE_DIR}/`);
 }
 
+export const READWISE_DIR = "Readwise";
+
+export function isReadwise(path: string): boolean {
+  return path.startsWith(`${READWISE_DIR}/`);
+}
+
 export function relinkBody(md: string, fromDir: string, toDir: string): string {
   if (fromDir === toDir) return md;
   return md.replace(/(\]\()(<[^>]+>|[^)\s]+)/g, (whole, open: string, target: string) => {
@@ -294,7 +310,7 @@ function uniquePath(lib: Library, path: string): string {
 export function parse(path: string, rev: string, text: string): Doc {
   const { data, body } = readFrontMatter(text);
   if (!data.title) data.title = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
-  if (!data.type) data.type = isReference(path) ? "reference" : path.startsWith("Sermons/") ? "sermon" : path.startsWith("Sermon log/") ? "sermon log" : "note";
+  if (!data.type) data.type = isReference(path) ? "reference" : isReadwise(path) ? "readwise" : path.startsWith("Sermons/") ? "sermon" : path.startsWith("Sermon log/") ? "sermon log" : "note";
   return { path, rev, data, body: body.replace(/^\n/, "") };
 }
 
