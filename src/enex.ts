@@ -9,7 +9,12 @@ export interface EnexResource {
   hash: string;
   mime: string;
   fileName?: string;
+  /** The bytes, when held in memory. Streamed imports keep them in a temp file instead. */
   data: Uint8Array;
+  /** Size in bytes (set by streamed imports, where data is empty). */
+  size?: number;
+  /** Streamed imports: where the decoded bytes were written. */
+  tempFile?: string;
 }
 
 export interface EnexNote {

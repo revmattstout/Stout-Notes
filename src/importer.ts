@@ -56,6 +56,8 @@ export interface ImportReport {
   archiveWithoutLogDate: string[];
   withoutScripture: string[];
   missingAttachments: { note: string; hash: string }[];
+  /** Attachments deliberately not imported (for example, over the size limit). */
+  leftOut: { note: string; name: string; size: number }[];
   warnings: string[];
 }
 
@@ -64,11 +66,19 @@ export interface ImportResult {
   report: ImportReport;
 }
 
+/** What the planner needs to know about a note: everything but its body and attachments. */
+export interface NoteMeta {
+  title: string;
+  created?: Date;
+  updated?: Date;
+  tags: string[];
+  sourceUrl?: string;
+}
+
 interface Item {
-  note: EnexNote;
+  note: NoteMeta;
   role: Exclude<NotebookRole, "log">;
   notebook: string;
-  body: string;
   preached: Set<string>;
   scripture?: string;
   path?: string;
@@ -78,8 +88,20 @@ const SERMON_ROOT = "Sermons";
 const LOG_DIR = "Sermon log";
 const NOTES_DIR = "Notes";
 
-export function importLibrary(notebooks: NotebookInput[]): ImportResult {
-  const report: ImportReport = {
+export interface PlanInput {
+  name: string;
+  role: NotebookRole;
+  /** For "log" notebooks, full notes; for the rest, metadata is enough. */
+  notes: (NoteMeta | EnexNote)[];
+}
+
+/**
+ * Where every note will go, decided before any body is converted. Large
+ * exports are read twice: once for titles and dates (to build this plan and
+ * match the sermon log), and once to write each note.
+ */
+export class ImportPlan {
+  readonly report: ImportReport = {
     sermons: 0,
     otherNotes: 0,
     attachments: 0,
@@ -88,115 +110,143 @@ export function importLibrary(notebooks: NotebookInput[]): ImportResult {
     withoutScripture: [],
     missingAttachments: [],
     warnings: [],
+    leftOut: [],
   };
+  /** items[i][j] is note j of non-log notebook i, in input order. */
+  private items: Item[][] = [];
+  private alloc = new PathAllocator();
+  private matcher: TitleMatcher;
+  private logs: { note: EnexNote; md: string; year?: number }[] = [];
 
-  const items: Item[] = [];
-  const logNotes: EnexNote[] = [];
-  for (const nb of notebooks) {
-    for (const note of nb.notes) {
+  constructor(notebooks: PlanInput[]) {
+    const logNotes: EnexNote[] = [];
+    for (const nb of notebooks) {
       if (nb.role === "log") {
-        logNotes.push(note);
+        logNotes.push(...(nb.notes as EnexNote[]));
+        this.items.push([]);
         continue;
       }
-      items.push({
-        note,
-        role: nb.role,
-        notebook: nb.name,
-        body: enmlToMarkdown(note.content),
-        preached: new Set(),
-      });
+      const role = nb.role;
+      this.items.push(nb.notes.map((note) => ({ note, role, notebook: nb.name, preached: new Set<string>() })));
     }
-  }
+    this.matcher = new TitleMatcher(this.items.flat());
 
-  const matcher = new TitleMatcher(items);
-
-  // 1. Read the sermon log and record each Sunday on the sermon it names.
-  const parsedLogs = logNotes.map((note) => {
-    const md = enmlToMarkdown(note.content);
-    const year = logYear(note);
-    const entries = parseLog(md, year, note.title);
-    for (const e of entries) {
-      const hit = matcher.match(e.text, e.href, e.date);
-      if (hit) {
-        hit.item.preached.add(e.date);
-        e.entry.how = hit.how;
-        e.item = hit.item;
+    // Read the sermon log and record each Sunday on the sermon it names.
+    const matched: { entry: LogEntry; item: Item }[] = [];
+    for (const note of logNotes) {
+      const md = enmlToMarkdown(note.content).replace(/!\[[^\]]*\]\(stout-media:[0-9a-f]*\)/g, "");
+      const year = logYear(note);
+      for (const e of parseLog(md, year, note.title)) {
+        const hit = this.matcher.match(e.text, e.href, e.date);
+        if (hit) {
+          hit.item.preached.add(e.date);
+          e.entry.how = hit.how;
+          matched.push({ entry: e.entry, item: hit.item });
+        }
+        this.report.logEntries.push(e.entry);
       }
-      report.logEntries.push(e.entry);
+      this.logs.push({ note, md, year });
     }
-    return { note, md, year, entries };
-  });
 
-  // 2. Decide where every note goes now that preached dates are known.
-  const alloc = new PathAllocator();
-  for (const item of items) {
-    const dates = [...item.preached].sort();
-    const fileDate = dates[0] ?? isoDate(item.note.created) ?? "undated";
-    const folder =
-      item.role === "current"
-        ? `${SERMON_ROOT}/Current series`
-        : item.role === "archive"
-          ? `${SERMON_ROOT}/Archive/${fileDate === "undated" ? "Undated" : fileDate.slice(0, 4)}`
-          : `${NOTES_DIR}/${safeFileName(item.notebook)}`;
-    const name = item.role === "other" ? safeFileName(item.note.title) : `${fileDate} ${safeFileName(item.note.title)}`;
-    item.path = alloc.take(`${folder}/${name}.md`);
-  }
-  for (const pl of parsedLogs) {
-    for (const e of pl.entries) if (e.item) e.entry.matchedPath = e.item.path;
+    // Decide where every note goes now that preached dates are known.
+    for (const item of this.items.flat()) {
+      const dates = [...item.preached].sort();
+      const fileDate = dates[0] ?? isoDate(item.note.created) ?? "undated";
+      const folder =
+        item.role === "current"
+          ? `${SERMON_ROOT}/Current series`
+          : item.role === "archive"
+            ? `${SERMON_ROOT}/Archive/${fileDate === "undated" ? "Undated" : fileDate.slice(0, 4)}`
+            : `${NOTES_DIR}/${safeFileName(item.notebook)}`;
+      const name = item.role === "other" ? safeFileName(item.note.title) : `${fileDate} ${safeFileName(item.note.title)}`;
+      item.path = this.alloc.take(`${folder}/${name}.md`);
+    }
+    for (const m of matched) m.entry.matchedPath = m.item.path;
   }
 
-  // 3. Write each note with its attachments.
-  const files: OutputFile[] = [];
-  for (const item of items) {
-    const path = item.path!;
-    const { body, attachments } = placeAttachments(item, alloc, report);
-    files.push(...attachments);
-    report.attachments += attachments.length;
+  /** Path that note j of notebook i will be written to. */
+  pathOf(notebook: number, note: number): string | undefined {
+    return this.items[notebook]?.[note]?.path;
+  }
 
-    const linked = rewriteNoteLinks(body, dirname(path), matcher);
+  /**
+   * Converts one note. Returns its Markdown file and where each attachment
+   * goes; the caller writes the attachment bytes (from memory or a temp file).
+   * `leftOut` names attachments the caller chose not to keep (e.g. too large).
+   */
+  renderNote(
+    notebook: number,
+    index: number,
+    note: EnexNote,
+    leftOut: Set<string> = new Set(),
+  ): { file: OutputFile; attachments: { path: string; resource: EnexResource }[] } {
+    const item = this.items[notebook]?.[index];
+    if (!item?.path) throw new Error(`Note ${index} of notebook ${notebook} was not in the plan.`);
+    const path = item.path;
+    const { body, attachments } = placeAttachments(enmlToMarkdown(note.content), note.resources, path, this.alloc, this.report, leftOut);
+    this.report.attachments += attachments.length;
+
+    const linked = rewriteNoteLinks(body, dirname(path), this.matcher);
     const isSermon = item.role !== "other";
     if (isSermon) {
-      item.scripture = findScripture(item.note.title) ?? findScripture(body.slice(0, 600));
-      report.sermons++;
-      if (!item.scripture) report.withoutScripture.push(path);
-      if (item.role === "archive" && item.preached.size === 0) report.archiveWithoutLogDate.push(path);
+      item.scripture = findScripture(note.title) ?? findScripture(body.slice(0, 600));
+      this.report.sermons++;
+      if (!item.scripture) this.report.withoutScripture.push(path);
+      if (item.role === "archive" && item.preached.size === 0) this.report.archiveWithoutLogDate.push(path);
     } else {
-      report.otherNotes++;
+      this.report.otherNotes++;
     }
 
     const fm = writeFrontMatter({
-      title: item.note.title,
+      title: note.title,
       type: isSermon ? "sermon" : "note",
       status: isSermon ? (item.role === "current" ? "in progress" : "preached") : undefined,
       preached: isSermon ? [...item.preached].sort() : undefined,
       scripture: isSermon ? (item.scripture ?? "") : undefined,
       series: isSermon ? "" : undefined,
       church: isSermon ? "" : undefined,
-      tags: item.note.tags,
-      created: isoDate(item.note.created),
-      updated: isoDate(item.note.updated),
-      source_url: item.note.sourceUrl,
+      tags: note.tags,
+      created: isoDate(note.created),
+      updated: isoDate(note.updated),
+      source_url: note.sourceUrl,
       evernote_notebook: item.notebook,
     });
-    files.push({ path, data: fm + "\n" + linked });
+    return { file: { path, data: fm + "\n" + linked }, attachments };
   }
 
-  // 4. Keep the log notes themselves, with their links pointing at the new files.
-  for (const pl of parsedLogs) {
-    const path = alloc.take(`${LOG_DIR}/${pl.year ?? safeFileName(pl.note.title)}.md`);
-    const body = rewriteNoteLinks(pl.md, LOG_DIR, matcher);
-    const fm = writeFrontMatter({
-      title: pl.note.title,
-      type: "sermon log",
-      year: pl.year ? String(pl.year) : undefined,
-      created: isoDate(pl.note.created),
-      updated: isoDate(pl.note.updated),
+  /** The log notes (links pointing at the new files) and the import report. */
+  finish(): OutputFile[] {
+    const files: OutputFile[] = [];
+    for (const pl of this.logs) {
+      const path = this.alloc.take(`${LOG_DIR}/${pl.year ?? safeFileName(pl.note.title)}.md`);
+      const body = rewriteNoteLinks(pl.md, LOG_DIR, this.matcher);
+      const fm = writeFrontMatter({
+        title: pl.note.title,
+        type: "sermon log",
+        year: pl.year ? String(pl.year) : undefined,
+        created: isoDate(pl.note.created),
+        updated: isoDate(pl.note.updated),
+      });
+      files.push({ path, data: fm + "\n" + body });
+    }
+    files.push({ path: "Import report.md", data: renderReport(this.report) });
+    return files;
+  }
+}
+
+/** Imports notebooks held in memory (the browser path, for exports up to a few hundred MB). */
+export function importLibrary(notebooks: NotebookInput[]): ImportResult {
+  const plan = new ImportPlan(notebooks);
+  const files: OutputFile[] = [];
+  notebooks.forEach((nb, i) => {
+    if (nb.role === "log") return;
+    nb.notes.forEach((note, j) => {
+      const { file, attachments } = plan.renderNote(i, j, note);
+      files.push(...attachments.map((a) => ({ path: a.path, data: a.resource.data })), file);
     });
-    files.push({ path, data: fm + "\n" + body });
-  }
-
-  files.push({ path: "Import report.md", data: renderReport(report) });
-  return { files, report };
+  });
+  files.push(...plan.finish());
+  return { files, report: plan.report };
 }
 
 // ---------------------------------------------------------------- sermon log
@@ -206,7 +256,6 @@ interface ParsedEntry {
   text: string;
   href?: string;
   entry: LogEntry;
-  item?: Item;
 }
 
 function logYear(note: EnexNote): number | undefined {
@@ -406,24 +455,34 @@ function rewriteNoteLinks(md: string, fromDir: string, matcher: TitleMatcher): s
 // ---------------------------------------------------------------- attachments
 
 function placeAttachments(
-  item: Item,
+  markdown: string,
+  resources: EnexResource[],
+  path: string,
   alloc: PathAllocator,
   report: ImportReport,
-): { body: string; attachments: OutputFile[] } {
-  const path = item.path!;
+  leftOut: Set<string>,
+): { body: string; attachments: { path: string; resource: EnexResource }[] } {
   const dir = `${dirname(path)}/attachments/${basename(path, ".md")}`;
   const byHash = new Map<string, { res: EnexResource; path: string }>();
-  const attachments: OutputFile[] = [];
-  item.note.resources.forEach((res, i) => {
-    if (byHash.has(res.hash)) return;
+  const skipped = new Map<string, EnexResource>();
+  const attachments: { path: string; resource: EnexResource }[] = [];
+  resources.forEach((res, i) => {
+    if (byHash.has(res.hash) || skipped.has(res.hash)) return;
     const name = safeFileName(res.fileName ?? `attachment ${i + 1}.${extensionForMime(res.mime)}`);
+    if (leftOut.has(res.hash)) {
+      skipped.set(res.hash, res);
+      report.leftOut.push({ note: path, name, size: res.size ?? res.data.length });
+      return;
+    }
     const p = alloc.take(`${dir}/${name}`);
     byHash.set(res.hash, { res, path: p });
-    attachments.push({ path: p, data: res.data });
+    attachments.push({ path: p, resource: res });
   });
 
   const used = new Set<string>();
-  let body = item.body.replace(/!\[[^\]]*\]\(stout-media:([0-9a-f]*)\)/g, (_m, hash: string) => {
+  let body = markdown.replace(/!\[[^\]]*\]\(stout-media:([0-9a-f]*)\)/g, (_m, hash: string) => {
+    const left = skipped.get(hash);
+    if (left) return `*[Attachment left out of the import: ${safeFileName(left.fileName ?? left.mime)}]*`;
     const hit = byHash.get(hash);
     if (!hit) {
       report.missingAttachments.push({ note: path, hash });
@@ -496,6 +555,11 @@ function renderReport(r: ImportReport): string {
     "Missing attachments",
     "The note refers to an attachment that was not in the export.",
     r.missingAttachments.map((m) => `- ${m.note}`),
+  );
+  section(
+    "Attachments left out",
+    "These were not imported (for example, larger than the size limit). They are still in Evernote and in the export file.",
+    r.leftOut.map((l) => `- ${l.note}: ${l.name} (${Math.round(l.size / 1e6)} MB)`),
   );
   section("Other warnings", "", r.warnings.map((w) => `- ${w}`));
   return lines.join("\n");
