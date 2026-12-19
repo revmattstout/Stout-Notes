@@ -107,4 +107,58 @@ describe("Evernote import", () => {
     ]);
     expect(r.report.logEntries[0].matchedPath).toBe("Sermons/Archive/2021/2021-05-02 Love Is Patient (1 Cor. 13).md");
   });
+
+  it("fills church and series from the log's title and series headings", () => {
+    const sermons = parseEnex(
+      enex([
+        { title: "Living Hope: Born Anew", html: "<div>1 Peter 1:3-9</div>" },
+        { title: "Shalom in the Fire", html: "<div>Daniel 3</div>" },
+        { title: "Old Favorite", html: "<div>x</div>" },
+      ]),
+    );
+    const logs = parseEnex(
+      enex([
+        {
+          title: "Mosaic UMC 2026",
+          html:
+            `<div><b>Living Hope</b></div><div><i>A series on the 1 Peter lectionary readings</i></div>` +
+            `<div>April 19 - <a href="https://share.evernote.com/note/a">Living Hope: Born Anew</a></div>` +
+            `<div>April 26 - Tracy Rose Preached</div>` +
+            `<div><b>Shalom</b></div><div>July 12 - <a href="https://share.evernote.com/note/b">Shalom in the Fire</a></div>`,
+        },
+        { title: "Salem/Ray City 2026", html: `<div>July 12 - <a href="https://share.evernote.com/note/b">Shalom in the Fire</a></div>` },
+        { title: "Alpha UMC Fall 2017", html: `<div><b>Classics</b></div><div>Sept 3 - Old Favorite</div>` },
+        { title: "Garden City UMC 2023", html: `<div><b>Repeats</b></div><div><i>Old ones again</i></div><div>Jan 8 - Old Favorite</div>` },
+      ]),
+    );
+    const r = importLibrary([
+      { name: "archive", role: "archive", notes: sermons },
+      { name: "log", role: "log", notes: logs },
+    ]);
+    const at = (p: string) => readFrontMatter(r.files.find((f) => f.path === p)!.data as string).data;
+
+    const hope = at("Sermons/Archive/2026/2026-04-19 Living Hope Born Anew.md");
+    expect(hope.church).toBe("Mosaic UMC");
+    expect(hope.series).toBe("Living Hope");
+    expect(hope.series_description).toBe("A series on the 1 Peter lectionary readings");
+
+    const shalom = at("Sermons/Archive/2026/2026-07-12 Shalom in the Fire.md");
+    expect(shalom.church).toBe("Mosaic UMC, Salem/Ray City");
+    expect(shalom.series).toBe("Shalom");
+    expect(shalom.series_description).toBeUndefined();
+
+    // Preached twice: every church, oldest first; the series from the latest time.
+    const old = at("Sermons/Archive/2017/2017-09-03 Old Favorite.md");
+    expect(old.church).toBe("Alpha UMC, Garden City UMC");
+    expect(old.series).toBe("Repeats");
+
+    const log = at("Sermon log/2026 Mosaic UMC.md");
+    expect(log.church).toBe("Mosaic UMC");
+    expect(log.dates).toEqual(["2026-04-19", "2026-04-26", "2026-07-12"]);
+    expect(log.date_series).toEqual(["Living Hope", "Living Hope", "Shalom"]);
+    expect(log.date_text).toEqual(["Living Hope: Born Anew", "Tracy Rose Preached", "Shalom in the Fire"]);
+    expect(log.series_names).toEqual(["Living Hope", "Shalom"]);
+    expect(log.series_descriptions).toEqual(["A series on the 1 Peter lectionary readings", ""]);
+    expect(r.files.some((f) => f.path === "Sermon log/2017 Alpha UMC.md")).toBe(true);
+  });
 });

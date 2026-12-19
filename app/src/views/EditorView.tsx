@@ -176,6 +176,14 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
             <input value={str(doc.data.series)} onInput={(e) => setField("series", (e.target as HTMLInputElement).value)} />
           </label>
           <label>
+            Series description
+            <input
+              value={str(doc.data.series_description)}
+              placeholder="A series on the parables of Jesus"
+              onInput={(e) => setField("series_description", (e.target as HTMLInputElement).value)}
+            />
+          </label>
+          <label>
             Church
             <input value={str(doc.data.church)} onInput={(e) => setField("church", (e.target as HTMLInputElement).value)} />
           </label>
