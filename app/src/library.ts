@@ -3,7 +3,7 @@
 // what changed since last time (important with 500+ sermons on a phone).
 
 import { readFrontMatter, writeFrontMatter, type FrontMatter } from "../../src/frontmatter";
-import { safeFileName } from "../../src/paths";
+import { dirname, linkTarget, relativePath, safeFileName } from "../../src/paths";
 import type { LibraryStore } from "./storage/types";
 
 export interface Doc {
@@ -172,9 +172,43 @@ export class Library {
     return (await this.save(doc)).doc;
   }
 
+  /**
+   * Copies a sermon into the current series as a new, unpreached draft: same
+   * text, title, scripture, series and tags. Links to its images and files
+   * are rewritten to point at the originals, which stay where they are.
+   */
+  async copyToCurrentSeries(doc: Doc): Promise<Doc> {
+    const today = localIsoDate(new Date());
+    const title = str(doc.data.title) || "Untitled";
+    const path = uniquePath(this, `Sermons/Current series/${today} ${safeFileName(title)}.md`);
+    const { preached: _p, status: _s, church: _c, created: _cr, updated: _u, ...keep } = doc.data;
+    const copy: Doc = {
+      path,
+      rev: "",
+      data: { ...keep, title, type: "sermon", status: "in progress", preached: [], church: "", created: today, copied_from: doc.path },
+      body: relinkBody(doc.body, dirname(doc.path), dirname(path)),
+    };
+    return (await this.save(copy)).doc;
+  }
+
   sermons(): Doc[] {
     return [...this.docs.values()].filter((d) => str(d.data.type) === "sermon");
   }
+}
+
+/** Rewrites relative links and images in Markdown so they still point at the same files from another folder. */
+export function relinkBody(md: string, fromDir: string, toDir: string): string {
+  if (fromDir === toDir) return md;
+  return md.replace(/(\]\()(<[^>]+>|[^)\s]+)/g, (whole, open: string, target: string) => {
+    const bare = target.startsWith("<") ? target.slice(1, -1) : target;
+    if (/^(?:[a-z][a-z0-9+.-]*:|#|\/)/i.test(bare)) return whole;
+    const parts = fromDir ? fromDir.split("/") : [];
+    for (const seg of bare.split("/")) {
+      if (seg === "..") parts.pop();
+      else if (seg !== "." && seg !== "") parts.push(seg);
+    }
+    return open + linkTarget(relativePath(toDir, parts.join("/")));
+  });
 }
 
 function uniquePath(lib: Library, path: string): string {
