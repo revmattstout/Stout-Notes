@@ -105,3 +105,19 @@ export function withPlan(log: Doc, dates: string[], series: string, title?: stri
   }
   return { ...log, data: { ...log.data, dates: all, date_series: ser, date_text: txt, series_names: names, series_descriptions: descriptions } };
 }
+
+/**
+ * The series being preached now: the series of this coming Sunday's sermon (preached or
+ * planned), else what the log plans for that Sunday, else the first current-series sermon's.
+ */
+export function currentSeriesName(lib: Library, sunday: string): string {
+  const sermons = lib.sermons();
+  const that = sermons.find((d) => list(d.data.preached).includes(sunday)) ?? sermons.find((d) => str(d.data.planned) === sunday);
+  if (that && str(that.data.series)) return str(that.data.series);
+  for (const log of logsFor(lib, sunday.slice(0, 4))) {
+    const i = list(log.data.dates).indexOf(sunday);
+    const s = i >= 0 ? list(log.data.date_series)[i] : "";
+    if (s) return s;
+  }
+  return str(lib.currentSeries()[0]?.data.series);
+}
