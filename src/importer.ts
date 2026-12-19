@@ -45,6 +45,12 @@ export interface LogEntry {
   logNote: string;
   matchedPath?: string;
   how?: "exact title" | "close title" | "same link";
+  /** The church, from the log note's title ("Mosaic UMC 2026" → "Mosaic UMC"). */
+  church?: string;
+  /** The bold series heading this line sits under in the log, if any. */
+  series?: string;
+  /** The italic line just under that heading, if any. */
+  seriesDescription?: string;
 }
 
 export interface ImportReport {
@@ -80,6 +86,8 @@ interface Item {
   role: Exclude<NotebookRole, "log">;
   notebook: string;
   preached: Set<string>;
+  /** Each log line that named this note, for its church and series. */
+  logHits: LogEntry[];
   scripture?: string;
   path?: string;
 }
@@ -116,7 +124,7 @@ export class ImportPlan {
   private items: Item[][] = [];
   private alloc = new PathAllocator();
   private matcher: TitleMatcher;
-  private logs: { note: EnexNote; md: string; year?: number }[] = [];
+  private logs: { note: EnexNote; md: string; year?: number; church: string; entries: LogEntry[] }[] = [];
 
   constructor(notebooks: PlanInput[]) {
     const logNotes: EnexNote[] = [];
@@ -127,7 +135,7 @@ export class ImportPlan {
         continue;
       }
       const role = nb.role;
-      this.items.push(nb.notes.map((note) => ({ note, role, notebook: nb.name, preached: new Set<string>() })));
+      this.items.push(nb.notes.map((note) => ({ note, role, notebook: nb.name, preached: new Set<string>(), logHits: [] })));
     }
     this.matcher = new TitleMatcher(this.items.flat());
 
@@ -136,16 +144,21 @@ export class ImportPlan {
     for (const note of logNotes) {
       const md = enmlToMarkdown(note.content).replace(/!\[[^\]]*\]\(stout-media:[0-9a-f]*\)/g, "");
       const year = logYear(note);
+      const church = churchOf(note.title);
+      const entries: LogEntry[] = [];
       for (const e of parseLog(md, year, note.title)) {
+        if (church) e.entry.church = church;
+        entries.push(e.entry);
         const hit = this.matcher.match(e.text, e.href, e.date);
         if (hit) {
           hit.item.preached.add(e.date);
+          hit.item.logHits.push(e.entry);
           e.entry.how = hit.how;
           matched.push({ entry: e.entry, item: hit.item });
         }
         this.report.logEntries.push(e.entry);
       }
-      this.logs.push({ note, md, year });
+      this.logs.push({ note, md, year, church, entries });
     }
 
     // Decide where every note goes now that preached dates are known.
@@ -188,6 +201,11 @@ export class ImportPlan {
 
     const linked = rewriteNoteLinks(body, dirname(path), this.matcher);
     const isSermon = item.role !== "other";
+    // Church: every church the log says it was preached at, oldest first.
+    // Series: from the most recent time it was preached.
+    const hits = [...item.logHits].sort((a, b) => a.date.localeCompare(b.date));
+    const church = [...new Set(hits.map((h) => h.church).filter((c): c is string => !!c))].join(", ");
+    const latest = hits.filter((h) => h.series).at(-1);
     if (isSermon) {
       item.scripture = findScripture(note.title) ?? findScripture(body.slice(0, 600));
       this.report.sermons++;
@@ -203,8 +221,9 @@ export class ImportPlan {
       status: isSermon ? (item.role === "current" ? "in progress" : "preached") : undefined,
       preached: isSermon ? [...item.preached].sort() : undefined,
       scripture: isSermon ? (item.scripture ?? "") : undefined,
-      series: isSermon ? "" : undefined,
-      church: isSermon ? "" : undefined,
+      series: isSermon ? (latest?.series ?? "") : undefined,
+      series_description: isSermon && latest?.seriesDescription ? latest.seriesDescription : undefined,
+      church: isSermon ? church : undefined,
       tags: note.tags,
       created: isoDate(note.created),
       updated: isoDate(note.updated),
@@ -218,12 +237,22 @@ export class ImportPlan {
   finish(): OutputFile[] {
     const files: OutputFile[] = [];
     for (const pl of this.logs) {
-      const path = this.alloc.take(`${LOG_DIR}/${pl.year ?? safeFileName(pl.note.title)}.md`);
+      const name = pl.year && pl.church ? `${pl.year} ${pl.church}` : pl.year ? String(pl.year) : pl.note.title;
+      const path = this.alloc.take(`${LOG_DIR}/${safeFileName(name)}.md`);
       const body = rewriteNoteLinks(pl.md, LOG_DIR, this.matcher);
+      // One list entry per dated log line, so the app can group each Sunday
+      // under its church and series (guest preachers included).
+      const series = [...new Map(pl.entries.filter((e) => e.series).map((e) => [e.series!, e.seriesDescription ?? ""])).entries()];
       const fm = writeFrontMatter({
         title: pl.note.title,
         type: "sermon log",
         year: pl.year ? String(pl.year) : undefined,
+        church: pl.church || undefined,
+        dates: pl.entries.map((e) => e.date),
+        date_series: pl.entries.map((e) => e.series ?? ""),
+        date_text: pl.entries.map((e) => e.text),
+        series_names: series.map(([n]) => n),
+        series_descriptions: series.map(([, d]) => d),
         created: isoDate(pl.note.created),
         updated: isoDate(pl.note.updated),
       });
@@ -258,6 +287,17 @@ interface ParsedEntry {
   entry: LogEntry;
 }
 
+/** "Mosaic UMC 2026" → "Mosaic UMC"; "VSU Wesley Fall 2025" → "VSU Wesley". */
+export function churchOf(logTitle: string): string {
+  return logTitle
+    .replace(/\b(?:19|20)\d{2}\b/g, " ")
+    .replace(/\b(?:spring|summer|fall|autumn|winter)\b/gi, " ")
+    .replace(/\b(?:sermon|preaching)\s+log\b/gi, " ")
+    .replace(/\s+/g, " ")
+    .replace(/^[\s\-–—:|,]+|[\s\-–—:|,]+$/g, "")
+    .trim();
+}
+
 function logYear(note: EnexNote): number | undefined {
   const m = /\b(19|20)\d{2}\b/.exec(note.title);
   if (m) return Number(m[0]);
@@ -276,9 +316,34 @@ export function parseLog(md: string, year: number | undefined, logTitle: string)
   const out: ParsedEntry[] = [];
   const fallbackYear = year ?? new Date().getUTCFullYear();
   let pendingDate: string | undefined;
+  let series: string | undefined;
+  let seriesDescription: string | undefined;
+  let afterHeading = false;
+  const tag = <T extends LogEntry>(e: T): T => {
+    if (series) e.series = series;
+    if (series && seriesDescription) e.seriesDescription = seriesDescription;
+    return e;
+  };
   for (const rawLine of md.split("\n")) {
     const line = rawLine.trim();
     if (!line) continue;
+    // A line that is all bold starts a series ("**Living Hope**"); an all-italic
+    // line right under it describes the series.
+    const heading = /^(?:\*\*|__)([^*_]+?)(?:\*\*|__)$/.exec(line);
+    if (heading && !findDate(heading[1], fallbackYear)) {
+      series = cleanTitle(heading[1]) || undefined;
+      seriesDescription = undefined;
+      afterHeading = true;
+      pendingDate = undefined;
+      continue;
+    }
+    const italic = /^[*_]([^*_]+?)[*_]$/.exec(line);
+    if (italic && afterHeading) {
+      seriesDescription = italic[1].trim();
+      afterHeading = false;
+      continue;
+    }
+    afterHeading = false;
     const plain = line.replace(MD_LINK, (_m, t: string) => t);
     const links = [...line.matchAll(MD_LINK)].map((m) => ({ text: m[1], href: m[2] }));
 
@@ -291,7 +356,7 @@ export function parseLog(md: string, year: number | undefined, logTitle: string)
       for (const l of links) {
         const text = cleanTitle(l.text);
         if (!text) continue;
-        out.push({ date, text, href: l.href, entry: { date, text, logNote: logTitle } });
+        out.push({ date, text, href: l.href, entry: tag({ date, text, logNote: logTitle }) });
       }
       pendingDate = undefined;
     } else if (found) {
@@ -299,7 +364,7 @@ export function parseLog(md: string, year: number | undefined, logTitle: string)
         outside.slice(0, found.index) + " " + outside.slice(found.index + found.length),
       );
       if (rest && /[A-Za-z]{3}/.test(rest)) {
-        out.push({ date: found.date, text: rest, entry: { date: found.date, text: rest, logNote: logTitle } });
+        out.push({ date: found.date, text: rest, entry: tag({ date: found.date, text: rest, logNote: logTitle }) });
         pendingDate = undefined;
       } else {
         pendingDate = found.date;

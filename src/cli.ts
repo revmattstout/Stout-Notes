@@ -26,6 +26,8 @@ const USAGE = `Usage: stout-import --archive A.enex [--current C.enex] [--log L.
   --out      Folder to write the library into (for example the Stout Notes Dropbox folder)
   --max-attachment-mb  Leave out attachments larger than this (default: keep all)
   --temp     Folder for temporary files (default: the system temp folder)
+  --markdown-only  Write only the Markdown files (sermons, logs, report), not
+             attachments. Use it to refresh sermon details after an earlier import.
 
 Files that already exist in --out are left alone, so the import can be re-run safely.`;
 
@@ -38,6 +40,7 @@ async function main(argv: string[]) {
   let out: string | undefined;
   let maxMb: number | undefined;
   let temp: string | undefined;
+  let markdownOnly = false;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     const next = () => {
@@ -50,6 +53,7 @@ async function main(argv: string[]) {
     } else if (a === "--out") out = next();
     else if (a === "--max-attachment-mb") maxMb = Number(next());
     else if (a === "--temp") temp = next();
+    else if (a === "--markdown-only") markdownOnly = true;
     else if (a === "--force") {
       /* accepted for compatibility: existing files are never overwritten */
     } else if (a === "--help" || a === "-h") {
@@ -104,6 +108,7 @@ async function main(argv: string[]) {
         const { file: md, attachments } = plan.renderNote(i, j++, note, leftOut);
         for (const a of attachments) {
           const target = join(outDir, ...a.path.split("/"));
+          if (markdownOnly) continue;
           if (existsSync(target)) skipped++;
           else if (a.resource.tempFile) {
             await mkdir(dirname(target), { recursive: true });

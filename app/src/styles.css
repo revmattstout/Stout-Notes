@@ -107,6 +107,11 @@ details .sermons { border-top: 1px solid var(--line); border-radius: 0 0 var(--r
 .log td { padding: 10px 14px; border-top: 1px solid var(--line); vertical-align: top; }
 .log td.date { white-space: nowrap; color: var(--muted); width: 1%; }
 .log tr.empty td.date { opacity: 0.55; }
+.log-group { margin-bottom: 22px; }
+.log-series { margin: 0 2px 8px; }
+.log-series h2 { margin: 0; font-size: 1.15rem; }
+.log-series .description { margin: 2px 0 0; font-style: italic; }
+.log-series .church { margin: 2px 0 0; font-size: 0.85rem; }
 .old-log { margin-top: 20px; }
 .old-log .prose { padding: 0 16px 16px; font-size: 1rem; }
 
