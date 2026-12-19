@@ -217,3 +217,9 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 button.link { min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; }
 .readwise-forget { margin-top: 24px; }
 .prose .tiptap > :first-child { margin-top: 0; }
+.occasion-filter { margin: 0 0 14px; }
+.kind-pick { display: inline-flex !important; align-items: center; gap: 8px !important; grid-auto-flow: column; margin: 0 0 4px; font-size: 0.9rem !important; }
+.kind-pick select { width: auto; }
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs a { white-space: nowrap; }
+.occasion-filter button { white-space: nowrap; padding: 0 10px; }

@@ -10,7 +10,7 @@ import { Typography } from "@tiptap/extension-typography";
 import { findScripture } from "../../../src/scripture";
 import { safeFileName } from "../../../src/paths";
 import { go, href, useLibrary } from "../App";
-import { formatDate, isReadwise, isReference, list, nextSunday, str, type Doc, type Library } from "../library";
+import { formatDate, isOccasion, isReadwise, isReference, list, occasionKind, nextSunday, str, type Doc, type Library } from "../library";
 
 type SaveState = "saved" | "unsaved" | "saving" | "error";
 
@@ -105,8 +105,9 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
   const isCurrent = doc.path.startsWith("Sermons/Current series/");
   const planned = str(doc.data.planned);
   const fromReadwise = isReadwise(doc.path);
-  const isRef = isReference(doc.path) || fromReadwise;
-  const home = fromReadwise ? "readwise" : isRef ? "reference" : "library";
+  const forOccasion = isOccasion(doc.path);
+  const isRef = isReference(doc.path) || fromReadwise || forOccasion;
+  const home = fromReadwise ? "readwise" : forOccasion ? "occasions" : isRef ? "reference" : "library";
 
   const markPreached = async (date: string) => {
     if (!date) return;
@@ -165,7 +166,7 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
       <Desk />
       <header class="topbar">
         <a href={href({ name: home })} class="back" onClick={() => void save()}>
-          {fromReadwise ? "← Readwise" : isRef ? "← Reference material" : "← Sermons"}
+          {fromReadwise ? "← Readwise" : forOccasion ? "← Weddings & funerals" : isRef ? "← Reference material" : "← Sermons"}
         </a>
         <span class={`save-state ${saveState}`}>
           {{ saved: "Saved", unsaved: "Editing…", saving: "Saving…", error: "Not saved" }[saveState]}
@@ -192,6 +193,16 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
       )}
 
 
+      {forOccasion && (
+        <label class="kind-pick">
+          <span>This is a</span>
+          <select value={occasionKind(doc)} onChange={(e) => setField("kind", (e.target as HTMLSelectElement).value)}>
+            <option value="wedding">Wedding</option>
+            <option value="funeral">Funeral</option>
+            <option value="other">Other</option>
+          </select>
+        </label>
+      )}
       {!isRef && (
         <details class="fields">
           <summary>
