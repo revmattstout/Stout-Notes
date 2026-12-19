@@ -19,6 +19,8 @@ export interface LibraryStore {
   /** Every Markdown file in the library. */
   list(): Promise<FileMeta[]>;
   read(path: string): Promise<{ text: string; rev: string }>;
+  /** Reads any file (a PDF or image attachment) as bytes. */
+  readBytes(path: string): Promise<Uint8Array>;
   /** Writes text. With a rev, refuses to overwrite a newer version and saves a copy instead. */
   write(path: string, text: string, rev?: string): Promise<WriteResult>;
   /** Adds a new file (text or binary, e.g. an attachment). Fails if the path is taken. */

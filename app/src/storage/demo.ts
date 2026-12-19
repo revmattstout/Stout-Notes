@@ -109,7 +109,9 @@ export class DemoStore implements LibraryStore {
   readonly kind = "demo" as const;
 
   async list(): Promise<FileMeta[]> {
-    return Object.entries(load()).map(([path, f]) => ({ path, rev: f.rev }));
+    return Object.entries(load())
+      .filter(([path]) => path.toLowerCase().endsWith(".md"))
+      .map(([path, f]) => ({ path, rev: f.rev }));
   }
 
   async read(path: string) {
@@ -133,12 +135,23 @@ export class DemoStore implements LibraryStore {
     return { path, rev: next };
   }
 
+  async readBytes(path: string): Promise<Uint8Array> {
+    const f = load()[path];
+    if (!f) throw new Error(`Not found: ${path}`);
+    // Binary files are kept base64-encoded, marked by their "b64:" rev.
+    if (f.rev.startsWith("b64:")) return Uint8Array.from(atob(f.text), (c) => c.charCodeAt(0));
+    return new TextEncoder().encode(f.text);
+  }
+
   async add(path: string, data: string | Uint8Array): Promise<void> {
-    // The sample library keeps text only; attachments are skipped here.
-    if (typeof data !== "string") return;
     const files = load();
     if (files[path]) throw new Error(`Already exists: ${path}`);
-    files[path] = { text: data, rev: "1" };
+    if (typeof data === "string") files[path] = { text: data, rev: "1" };
+    else {
+      let bin = "";
+      for (const b of data) bin += String.fromCharCode(b);
+      files[path] = { text: btoa(bin), rev: "b64:1" };
+    }
     save(files);
   }
 
