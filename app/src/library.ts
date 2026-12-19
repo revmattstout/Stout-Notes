@@ -243,6 +243,21 @@ export class Library {
     return [...this.docs.values()].filter((d) => str(d.data.type) === "sermon" && !isReference(d.path) && !isReadwise(d.path));
   }
 
+  /** Wedding and funeral services and notes. */
+  occasions(): Doc[] {
+    return [...this.docs.values()].filter((d) => isOccasion(d.path) && d.path.endsWith(".md"));
+  }
+
+  async createOccasion(title: string, kind: OccasionKind | ""): Promise<Doc> {
+    const doc: Doc = {
+      path: uniquePath(this, `${OCCASIONS_DIR}/${safeFileName(title || "New note")}.md`),
+      rev: "",
+      data: { title: title || "New note", type: "occasion", kind: kind || undefined, tags: [], created: localIsoDate(new Date()) },
+      body: "",
+    };
+    return (await this.save(doc)).doc;
+  }
+
   /** Notes made from Readwise highlights, one per book or article. */
   readwise(): Doc[] {
     return [...this.docs.values()].filter((d) => isReadwise(d.path) && d.path.endsWith(".md"));
@@ -282,6 +297,30 @@ export function isReference(path: string): boolean {
 }
 
 export const READWISE_DIR = "Readwise";
+export const OCCASIONS_DIR = "Weddings and Funerals";
+
+export function isOccasion(path: string): boolean {
+  return path.startsWith(`${OCCASIONS_DIR}/`);
+}
+
+export type OccasionKind = "wedding" | "funeral" | "other";
+
+const WEDDING_WORDS = /\b(wedding|marriage|married|vows?|bride|groom|rehearsal|union|dearly beloved|husband and wife)\b/i;
+const FUNERAL_WORDS = /\b(funeral|memorial|celebration of life|graveside|committal|eulogy|obituary|homegoing|witness to the resurrection|in memory|interment|burial|buried|visitation|death|died|dying)\b/i;
+
+/** Wedding, funeral or other: the note's own `kind`, or a guess from its title and tags. */
+export function occasionKind(d: Pick<Doc, "data"> & { body?: string }): OccasionKind {
+  const k = str(d.data.kind);
+  if (k === "wedding" || k === "funeral" || k === "other") return k;
+  const text = [str(d.data.title), list(d.data.tags).join(" ")].join(" ");
+  if (FUNERAL_WORDS.test(text)) return "funeral";
+  if (WEDDING_WORDS.test(text)) return "wedding";
+  // Nothing in the title: look at how the note begins.
+  const start = (d.body ?? "").slice(0, 1500);
+  if (FUNERAL_WORDS.test(start)) return "funeral";
+  if (WEDDING_WORDS.test(start)) return "wedding";
+  return "other";
+}
 
 export function isReadwise(path: string): boolean {
   return path.startsWith(`${READWISE_DIR}/`);
@@ -310,7 +349,7 @@ function uniquePath(lib: Library, path: string): string {
 export function parse(path: string, rev: string, text: string): Doc {
   const { data, body } = readFrontMatter(text);
   if (!data.title) data.title = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
-  if (!data.type) data.type = isReference(path) ? "reference" : isReadwise(path) ? "readwise" : path.startsWith("Sermons/") ? "sermon" : path.startsWith("Sermon log/") ? "sermon log" : "note";
+  if (!data.type) data.type = isReference(path) ? "reference" : isReadwise(path) ? "readwise" : isOccasion(path) ? "occasion" : path.startsWith("Sermons/") ? "sermon" : path.startsWith("Sermon log/") ? "sermon log" : "note";
   return { path, rev, data, body: body.replace(/^\n/, "") };
 }
 
