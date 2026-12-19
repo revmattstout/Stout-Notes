@@ -1,6 +1,6 @@
-import { useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { DemoStore } from "../storage/demo";
-import { disconnectDropbox, isDropboxConnected, redirectUri, startDropboxSignIn } from "../storage/dropbox";
+import { disconnectDropbox, finishDropboxSignInWithCode, isDropboxConnected, prepareDropboxSignIn } from "../storage/dropbox";
 import type { Library } from "../library";
 import { getPref, setPref } from "../prefs";
 
@@ -34,29 +34,7 @@ export function SettingsView({ lib, onStoreChanged }: { lib: Library; onStoreCha
             </button>
           </>
         ) : (
-          <>
-            <p>
-              Connect Dropbox to use your own sermons on this device. Until then, the app shows a few sample sermons kept only in
-              this browser.
-            </p>
-            <label>
-              Dropbox app key
-              <input value={appKey} onInput={(e) => setAppKey((e.target as HTMLInputElement).value.trim())} placeholder="e.g. abc123xyz" />
-            </label>
-            <button
-              class="primary"
-              disabled={!appKey}
-              onClick={() => {
-                setPref(APP_KEY, appKey);
-                void startDropboxSignIn(appKey);
-              }}
-            >
-              Connect Dropbox
-            </button>
-            <p class="muted small">
-              The Dropbox app must list this address as a redirect URI: <code>{redirectUri()}</code>
-            </p>
-          </>
+          <ConnectDropbox appKey={appKey} setAppKey={setAppKey} onConnected={onStoreChanged} />
         )}
       </section>
 
@@ -87,5 +65,77 @@ export function SettingsView({ lib, onStoreChanged }: { lib: Library; onStoreCha
         <p>In Safari, tap Share, then Add to Home Screen. Stout Notes then opens full screen like any other app.</p>
       </section>
     </div>
+  );
+}
+
+function ConnectDropbox({
+  appKey,
+  setAppKey,
+  onConnected,
+}: {
+  appKey: string;
+  setAppKey: (k: string) => void;
+  onConnected: () => void;
+}) {
+  const [authUrl, setAuthUrl] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  // Prepare the Dropbox link as soon as there is a key, so tapping it opens Dropbox straight away.
+  useEffect(() => {
+    setAuthUrl("");
+    if (!/^[a-z0-9]{8,}$/i.test(appKey)) return;
+    setPref(APP_KEY, appKey);
+    void prepareDropboxSignIn(appKey).then(setAuthUrl, (e: unknown) => setError(String(e)));
+  }, [appKey]);
+
+  const finish = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await finishDropboxSignInWithCode(code);
+      onConnected();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <p>Connect Dropbox to use your own sermons. Until then, the app shows a few sample sermons kept only in this browser.</p>
+      <ol class="steps">
+        <li>
+          <label>
+            Paste your Dropbox app key
+            <input value={appKey} onInput={(e) => setAppKey((e.target as HTMLInputElement).value.trim())} placeholder="e.g. abc123xyz" />
+          </label>
+        </li>
+        <li>
+          {authUrl ? (
+            <a class="button primary" href={authUrl} target="_blank" rel="noopener">
+              Open Dropbox
+            </a>
+          ) : (
+            <button class="primary" disabled>
+              Open Dropbox
+            </button>
+          )}{" "}
+          and press <b>Allow</b>. Dropbox then shows a code: copy it.
+        </li>
+        <li>
+          <label>
+            Come back here and paste the code
+            <input value={code} onInput={(e) => setCode((e.target as HTMLInputElement).value.trim())} autoComplete="off" />
+          </label>
+          <button class="primary" disabled={!code || busy} onClick={finish}>
+            {busy ? "Connecting…" : "Finish connecting"}
+          </button>
+        </li>
+      </ol>
+      {error && <p class="status error">{error}</p>}
+    </>
   );
 }

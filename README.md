@@ -52,9 +52,10 @@ tags: ["grace", "forgiveness"]
 2. Pick **Scoped access** and **App folder**, and name it `Stout Notes`.
 3. On the **Permissions** tab, tick `files.metadata.read`, `files.content.read`
    and `files.content.write`, then **Submit**.
-4. On the **Settings** tab, add the app's web address (shown in the app under
-   Settings) to **Redirect URIs**, and copy the **App key**.
-5. In the app, open Settings, paste the app key and press **Connect Dropbox**.
+4. On the **Settings** tab, copy the **App key**.
+5. In the app, open Settings, paste the app key, press **Open Dropbox**, press
+   **Allow**, then copy the code Dropbox shows back into the app and press
+   **Finish connecting**. Do this once on each device.
 
 The sermons then live in `Dropbox/Apps/Stout Notes`.
 
