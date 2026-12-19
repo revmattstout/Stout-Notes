@@ -178,25 +178,39 @@ function properOf(t: number, y: number): number {
  * weekday holy days. Other weekdays give undefined.
  */
 export function liturgicalDay(date: Date): LiturgicalDay | undefined {
+  return liturgicalDays(date)[0];
+}
+
+/**
+ * Every day in the Christian year that a date can be: a Sunday first, then a holy day that
+ * falls on it (Dec 24 on a Sunday is both the Fourth Sunday of Advent and Christmas Eve).
+ * Ordinary weekdays give an empty list.
+ */
+export function liturgicalDays(date: Date): LiturgicalDay[] {
   const y = date.getFullYear();
   const t = utcDay(date);
   const year = lectionaryYear(date);
   const e = easter(y);
   const day = (name: string, key = name): LiturgicalDay => ({ key, name, year });
-  if (t === ymd(y, 12, 24)) return day("Christmas Eve");
-  if (t === ymd(y, 12, 25)) return day("Christmas Day");
-  if (t === ymd(y, 1, 6)) return day("Epiphany of the Lord");
-  if (t === e - 46 * DAY) return day("Ash Wednesday");
-  if (t === e - 3 * DAY) return day("Holy Thursday");
-  if (t === e - 2 * DAY) return day("Good Friday");
-  if (t === ymd(y, 11, 1)) return day("All Saints Day");
-  if (date.getDay() !== 0) return undefined;
-  const name = sundayName(date);
-  if (name.endsWith("Sunday after Pentecost")) {
-    const p = properOf(t, y);
-    return day(`${name} (Proper ${p})`, `Proper ${p}`);
+  const days: LiturgicalDay[] = [];
+  if (date.getDay() === 0) {
+    const name = sundayName(date);
+    if (name.endsWith("Sunday after Pentecost")) {
+      const p = properOf(t, y);
+      days.push(day(`${name} (Proper ${p})`, `Proper ${p}`));
+    } else days.push(day(name));
   }
-  return day(name);
+  const holy =
+    t === ymd(y, 12, 24) ? "Christmas Eve"
+    : t === ymd(y, 12, 25) ? "Christmas Day"
+    : t === ymd(y, 1, 6) ? "Epiphany of the Lord"
+    : t === e - 46 * DAY ? "Ash Wednesday"
+    : t === e - 3 * DAY ? "Holy Thursday"
+    : t === e - 2 * DAY ? "Good Friday"
+    : t === ymd(y, 11, 1) ? "All Saints Day"
+    : undefined;
+  if (holy && !days.some((d) => d.key === holy)) days.push(day(holy));
+  return days;
 }
 
 /** Parses "YYYY-MM-DD" as a local date. */
