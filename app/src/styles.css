@@ -1,11 +1,11 @@
 :root {
-  --bg: #f7f4ee;
-  --paper: #fffdf9;
-  --ink: #23201b;
-  --muted: #6f685d;
-  --line: #e3dccf;
-  --accent: #2f4a3a;
-  --accent-soft: #e3ebe5;
+  --bg: #ffffff;
+  --paper: #ffffff;
+  --ink: #000000;
+  --muted: #5f5f5f;
+  --line: #dedede;
+  --accent: #256b3a;
+  --accent-soft: #e4f1e7;
   --danger: #9b2c2c;
   --radius: 10px;
   --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
@@ -113,7 +113,7 @@ details .sermons { border-top: 1px solid var(--line); border-radius: 0 0 var(--r
 .prose .tiptap { outline: none; min-height: 50vh; }
 .prose h2 { font-size: 1.45em; margin: 1.2em 0 0.4em; }
 .prose h3 { font-size: 1.2em; margin: 1em 0 0.3em; }
-.prose blockquote { border-left: 3px solid var(--accent); margin-left: 0; padding-left: 14px; color: #3b362e; }
+.prose blockquote { border-left: 3px solid var(--accent); margin-left: 0; padding-left: 14px; color: #222; }
 .prose img { max-width: 100%; }
 .prose ul[data-type="taskList"] { list-style: none; padding-left: 4px; }
 .prose ul[data-type="taskList"] li { display: flex; gap: 8px; }
@@ -140,7 +140,7 @@ details .sermons { border-top: 1px solid var(--line); border-radius: 0 0 var(--r
 
 /* Pulpit mode */
 .pulpit {
-  position: fixed; inset: 0; overflow: hidden; background: #fffdf8; color: #111;
+  position: fixed; inset: 0; overflow: hidden; background: #fff; color: #000;
   touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
 }
 .pulpit-strip {
@@ -148,7 +148,7 @@ details .sermons { border-top: 1px solid var(--line); border-radius: 0 0 var(--r
   font-family: var(--serif); line-height: 1.45;
 }
 .pulpit-title h1 { font-size: 1.35em; margin: 0 0 0.2em; }
-.pulpit-title p { color: #555; margin: 0 0 1em; font-size: 0.8em; }
+.pulpit-title p { color: #444; margin: 0 0 1em; font-size: 0.8em; }
 .pulpit-body h2, .pulpit-body h3 { break-after: avoid; margin: 0.9em 0 0.35em; }
 .pulpit-body h2 { font-size: 1.2em; }
 .pulpit-body h3 { font-size: 1.05em; }
@@ -165,7 +165,7 @@ details .sermons { border-top: 1px solid var(--line); border-radius: 0 0 var(--r
 .pulpit-chrome {
   position: fixed; top: 0; left: 0; right: 0; display: flex; gap: 10px; align-items: center;
   padding: max(10px, env(safe-area-inset-top)) max(14px, env(safe-area-inset-right)) 10px max(14px, env(safe-area-inset-left));
-  background: rgba(255, 253, 248, 0.94); border-bottom: 1px solid var(--line); font-family: var(--sans); font-size: 16px;
+  background: rgba(255, 255, 255, 0.94); border-bottom: 1px solid var(--line); font-family: var(--sans); font-size: 16px;
 }
 .pulpit-chrome .spacer { flex: 1; }
 .pulpit-clock { color: var(--muted); }
@@ -178,3 +178,5 @@ details .sermons { border-top: 1px solid var(--line); border-radius: 0 0 var(--r
 a.button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 8px; text-decoration: none; border: 1px solid var(--line); background: var(--paper); }
 a.button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
 .steps li { margin-bottom: 14px; }
+
+.season-tag { order: 1; flex-basis: 100%; margin-top: -8px; color: var(--accent); font-size: 0.85rem; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
