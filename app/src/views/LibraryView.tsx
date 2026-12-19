@@ -233,8 +233,9 @@ function CurrentList({ lib, docs, canReorder }: { lib: Library; docs: Doc[]; can
           <a href={href({ name: "edit", path: d.path })}>
             <span class="title">{str(d.data.title)}</span>
             <span class="meta">
-              {[str(d.data.scripture), str(d.data.series), docDate(d) && formatDate(docDate(d))].filter(Boolean).join(" · ")}
+              {[str(d.data.scripture), str(d.data.series)].filter(Boolean).join(" · ")}
             </span>
+            {str(d.data.planned) && <span class="planned-tag">Planned for {formatDate(str(d.data.planned))}</span>}
           </a>
           {canReorder && docs.length > 1 && (
             <span class="reorder">
