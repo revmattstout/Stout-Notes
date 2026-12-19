@@ -236,3 +236,7 @@ button.link { min-height: 0; padding: 0; border: 0; background: none; color: var
 .public-banner button.link { color: #fff; }
 .field-grid.flat { padding: 0; }
 button.bordered { border-color: #e3b8ae; }
+.history-day { display: flex; align-items: center; gap: 14px; margin: 4px 0 20px; }
+.history-day > div { flex: 1; text-align: center; }
+.history-name { font-size: 1.4rem; font-weight: 700; color: var(--accent); }
+.history-day > button { min-width: 44px; font-size: 1.1rem; }
