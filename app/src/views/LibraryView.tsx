@@ -117,7 +117,7 @@ export function LibraryView({ lib }: { lib: Library }) {
   );
 }
 
-function Tabs({ on }: { on: "library" | "reference" }) {
+export function Tabs({ on }: { on: "library" | "reference" | "readwise" }) {
   return (
     <nav class="tabs" aria-label="Sections">
       <a href={href({ name: "library" })} class={on === "library" ? "on" : ""}>
@@ -125,6 +125,9 @@ function Tabs({ on }: { on: "library" | "reference" }) {
       </a>
       <a href={href({ name: "reference" })} class={on === "reference" ? "on" : ""}>
         Reference material
+      </a>
+      <a href={href({ name: "readwise" })} class={on === "readwise" ? "on" : ""}>
+        Readwise
       </a>
     </nav>
   );

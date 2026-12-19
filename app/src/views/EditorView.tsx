@@ -8,7 +8,7 @@ import { Markdown } from "@tiptap/markdown";
 import { findScripture } from "../../../src/scripture";
 import { safeFileName } from "../../../src/paths";
 import { go, href, useLibrary } from "../App";
-import { formatDate, isReference, list, nextSunday, str, type Doc, type Library } from "../library";
+import { formatDate, isReadwise, isReference, list, nextSunday, str, type Doc, type Library } from "../library";
 
 type SaveState = "saved" | "unsaved" | "saving" | "error";
 
@@ -102,7 +102,9 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
   const preached = list(doc.data.preached).sort();
   const isCurrent = doc.path.startsWith("Sermons/Current series/");
   const planned = str(doc.data.planned);
-  const isRef = isReference(doc.path);
+  const fromReadwise = isReadwise(doc.path);
+  const isRef = isReference(doc.path) || fromReadwise;
+  const home = fromReadwise ? "readwise" : isRef ? "reference" : "library";
 
   const markPreached = async (date: string) => {
     if (!date) return;
@@ -144,7 +146,7 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
     await saving.current.catch(() => undefined);
     try {
       await lib.remove(docRef.current ?? d);
-      go({ name: isRef ? "reference" : "library" });
+      go({ name: home });
     } catch (e) {
       setNotice(`Could not delete: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -159,8 +161,8 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
   return (
     <div class="page editor-page">
       <header class="topbar">
-        <a href={href({ name: isRef ? "reference" : "library" })} class="back" onClick={() => void save()}>
-          {isRef ? "← Reference material" : "← Sermons"}
+        <a href={href({ name: home })} class="back" onClick={() => void save()}>
+          {fromReadwise ? "← Readwise" : isRef ? "← Reference material" : "← Sermons"}
         </a>
         <span class={`save-state ${saveState}`}>
           {{ saved: "Saved", unsaved: "Editing…", saving: "Saving…", error: "Not saved" }[saveState]}

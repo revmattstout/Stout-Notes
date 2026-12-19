@@ -4,6 +4,7 @@ import { DemoStore } from "./storage/demo";
 import { DropboxStore, finishDropboxSignIn, isDropboxConnected } from "./storage/dropbox";
 import { LibraryView, ReferenceView } from "./views/LibraryView";
 import { EditorView } from "./views/EditorView";
+import { ReadwiseView } from "./views/ReadwiseView";
 import { PulpitView } from "./views/PulpitView";
 import { LogView } from "./views/LogView";
 import { SettingsView } from "./views/SettingsView";
@@ -13,6 +14,7 @@ import { ImportView } from "./views/ImportView";
 export type Route =
   | { name: "library" }
   | { name: "reference" }
+  | { name: "readwise" }
   | { name: "edit"; path: string }
   | { name: "pulpit"; path: string }
   | { name: "log"; year?: string }
@@ -27,6 +29,7 @@ function parseRoute(hash: string): Route {
   if (name === "log") return { name: "log", year: arg || undefined };
   if (name === "settings") return { name: "settings" };
   if (name === "reference") return { name: "reference" };
+  if (name === "readwise") return { name: "readwise" };
   if (name === "import") return { name: "import" };
   return { name: "library" };
 }
@@ -42,6 +45,8 @@ export function href(route: Route): string {
       return "#/settings";
     case "reference":
       return "#/reference";
+    case "readwise":
+      return "#/readwise";
     case "import":
       return "#/import";
     default:
@@ -96,6 +101,7 @@ export function App() {
       {signInError && <div class="banner error">{signInError}</div>}
       {route.name === "library" && <LibraryView lib={lib} />}
       {route.name === "reference" && <ReferenceView lib={lib} />}
+      {route.name === "readwise" && <ReadwiseView lib={lib} />}
       {route.name === "edit" && <EditorView key={route.path} lib={lib} path={route.path} />}
       {route.name === "pulpit" && <PulpitView lib={lib} path={route.path} />}
       {route.name === "log" && <LogView lib={lib} year={route.year} />}

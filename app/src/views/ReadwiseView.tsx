@@ -1,0 +1,195 @@
+import { useEffect, useMemo, useState } from "preact/hooks";
+import { href, useLibrary } from "../App";
+import { list, str, type Doc, type Library } from "../library";
+import { checkToken, readwiseToken, setReadwiseToken, syncReadwise } from "../readwise";
+import { StatusLine, Tabs } from "./LibraryView";
+
+/** Syncs once per app launch when the tab is first opened; the button syncs any time. */
+let syncedThisLaunch = false;
+
+/** Highlights from Readwise: one note per book or article, searchable. */
+export function ReadwiseView({ lib }: { lib: Library }) {
+  useLibrary(lib);
+  const [token, setToken] = useState(readwiseToken());
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string>();
+  const [error, setError] = useState<string>();
+
+  const sync = async (t = token) => {
+    if (!t || busy) return;
+    setBusy(true);
+    setError(undefined);
+    try {
+      const r = await syncReadwise(lib, t, setMessage);
+      syncedThisLaunch = true;
+      setMessage(
+        r.created || r.updated
+          ? `Synced: ${r.created} new and ${r.updated} updated ${r.created + r.updated === 1 ? "note" : "notes"}.`
+          : "Everything is up to date.",
+      );
+    } catch (e) {
+      setMessage(undefined);
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  useEffect(() => {
+    // Wait for the library to finish loading, so existing notes are updated rather than duplicated.
+    if (token && !syncedThisLaunch && lib.status.kind === "idle" && lib.docs.size) void sync();
+  }, [token, lib.status.kind, lib.docs.size]);
+
+  const q = query.trim().toLowerCase();
+  const all = lib.readwise();
+  const docs = useMemo(
+    () =>
+      all
+        .filter((d) => !q || haystack(d).includes(q))
+        .sort((a, b) => str(a.data.title).localeCompare(str(b.data.title))),
+    [all, q],
+  );
+
+  return (
+    <div class="page">
+      <header class="topbar">
+        <h1>Readwise</h1>
+        <nav>
+          <a href={href({ name: "log" })}>Sermon log</a>
+          <a href={href({ name: "settings" })}>Settings</a>
+          {token && (
+            <button class="primary" onClick={() => void sync()} disabled={busy}>
+              {busy ? "Syncing…" : "Sync now"}
+            </button>
+          )}
+        </nav>
+      </header>
+      <StatusLine lib={lib} />
+      <Tabs on="readwise" />
+
+      {!token ? (
+        <TokenSetup
+          onSaved={(t) => {
+            setToken(t);
+            void sync(t);
+          }}
+        />
+      ) : (
+        <>
+          {message && <p class="status">{message}</p>}
+          {error && <p class="status error">{error}</p>}
+          <input
+            class="search"
+            type="search"
+            placeholder="Search highlights, titles and authors"
+            value={query}
+            onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
+          />
+          {q && <p class="status">{docs.length === 1 ? "1 source matches." : `${docs.length} sources match.`}</p>}
+          <ul class="sermons">
+            {docs.map((d) => (
+              <li key={d.path}>
+                <a href={href({ name: "edit", path: d.path })}>
+                  <span class="title">{str(d.data.title)}</span>
+                  <span class="meta">
+                    {[str(d.data.author), category(str(d.data.category)), countLabel(str(d.data.highlights))].filter(Boolean).join(" · ")}
+                  </span>
+                  {q && snippet(d.body, q) && <span class="snippet">“{snippet(d.body, q)}”</span>}
+                </a>
+              </li>
+            ))}
+          </ul>
+          {!docs.length && <p class="muted">{q ? "Nothing matches." : busy ? "" : "No highlights yet. Tap Sync now."}</p>}
+          <p class="small muted readwise-forget">
+            Connected to Readwise on this device.{" "}
+            <button
+              class="link"
+              onClick={() => {
+                if (!confirm("Disconnect Readwise on this device? Your highlight notes stay in Stout Notes.")) return;
+                setReadwiseToken(null);
+                setToken("");
+              }}
+            >
+              Disconnect
+            </button>
+          </p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function TokenSetup({ onSaved }: { onSaved: (token: string) => void }) {
+  const [value, setValue] = useState("");
+  const [checking, setChecking] = useState(false);
+  const [error, setError] = useState<string>();
+  const save = async () => {
+    const t = value.trim();
+    if (!t) return;
+    setChecking(true);
+    setError(undefined);
+    try {
+      if (!(await checkToken(t))) throw new Error("Readwise didn't accept that token. Copy it again and paste it here.");
+      setReadwiseToken(t);
+      onSaved(t);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setChecking(false);
+    }
+  };
+  return (
+    <div class="card setup">
+      <h2>Connect Readwise</h2>
+      <ol>
+        <li>
+          Open{" "}
+          <a href="https://readwise.io/access_token" target="_blank" rel="noopener">
+            readwise.io/access_token
+          </a>{" "}
+          and sign in.
+        </li>
+        <li>Tap “Get Access Token” and copy the token.</li>
+        <li>Paste it below and tap Connect.</li>
+      </ol>
+      <div class="row">
+        <input
+          type="password"
+          autocomplete="off"
+          placeholder="Readwise access token"
+          value={value}
+          onInput={(e) => setValue((e.target as HTMLInputElement).value)}
+        />
+        <button class="primary" onClick={() => void save()} disabled={checking || !value.trim()}>
+          {checking ? "Checking…" : "Connect"}
+        </button>
+      </div>
+      {error && <p class="status error">{error}</p>}
+      <p class="small muted">The token stays on this device. Your highlights are saved as notes in your Stout Notes Dropbox folder, so your other devices see them too.</p>
+    </div>
+  );
+}
+
+function haystack(d: Doc): string {
+  return [str(d.data.title), str(d.data.author), list(d.data.tags).join(" "), d.body].join("\n").toLowerCase();
+}
+
+/** The words around the first match in the highlights, for the search results. */
+export function snippet(body: string, q: string): string {
+  const text = body.replace(/^>\s?/gm, "").replace(/[*_#[\]]/g, "").replace(/\(https?:[^)]*\)/g, "");
+  const i = text.toLowerCase().indexOf(q);
+  if (i < 0) return "";
+  const start = Math.max(0, text.lastIndexOf("\n", i) + 1, i - 80);
+  const nl = text.indexOf("\n", i);
+  const end = Math.min(nl < 0 ? text.length : nl, i + q.length + 120);
+  return `${start > 0 && text[start - 1] !== "\n" ? "…" : ""}${text.slice(start, end).trim()}${end < (nl < 0 ? text.length : nl) ? "…" : ""}`;
+}
+
+function category(c: string): string {
+  return { books: "Book", articles: "Article", tweets: "Tweet", podcasts: "Podcast", supplementals: "Supplemental" }[c] ?? "";
+}
+
+function countLabel(n: string): string {
+  return n ? `${n} ${n === "1" ? "highlight" : "highlights"}` : "";
+}

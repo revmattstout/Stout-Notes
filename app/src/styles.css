@@ -183,3 +183,10 @@ a.button.primary { background: var(--accent); border-color: var(--accent); color
 .preached.planned label { display: inline-flex; align-items: center; gap: 8px; }
 .preached.planned input { width: auto; }
 .planned-tag { display: block; margin-top: 4px; color: var(--accent); font-size: 0.85rem; font-weight: 600; }
+.card.setup { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+.card.setup h2 { font-size: 1.1rem; text-transform: none; letter-spacing: 0; color: var(--ink); margin: 0 0 8px; }
+.card.setup ol { padding-left: 20px; line-height: 1.7; }
+.card.setup .row { display: flex; gap: 8px; margin: 10px 0; }
+.sermons .snippet { display: block; margin-top: 4px; color: var(--ink); font-size: 0.9rem; font-style: italic; }
+button.link { min-height: 0; padding: 0; border: 0; background: none; color: var(--accent); text-decoration: underline; }
+.readwise-forget { margin-top: 24px; }
