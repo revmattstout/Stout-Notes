@@ -1,6 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
 import { DemoStore } from "../storage/demo";
-import { disconnectDropbox, finishDropboxSignInWithCode, isDropboxConnected, prepareDropboxSignIn } from "../storage/dropbox";
+import { disconnectDropbox, dropboxCredentials, finishDropboxSignInWithCode, isDropboxConnected, prepareDropboxSignIn } from "../storage/dropbox";
+import { lockBrowser } from "../App";
+import { readwiseToken } from "../readwise";
+import { lockVault, passwordProblem, VAULT_FILE } from "../vault";
 import type { Library } from "../library";
 import { getPref, setPref } from "../prefs";
 
@@ -37,6 +40,28 @@ export function SettingsView({ lib, onStoreChanged }: { lib: Library; onStoreCha
           <ConnectDropbox appKey={appKey} setAppKey={setAppKey} onConnected={onStoreChanged} />
         )}
       </section>
+
+      {connected && (
+        <section>
+          <h2>Password sign-in</h2>
+          <PasswordSignIn lib={lib} />
+        </section>
+      )}
+
+      {connected && (
+        <section>
+          <h2>This browser</h2>
+          <p>Signs this browser out of Dropbox and Readwise and removes the copy of your sermons kept here for offline use. Your sermons stay safe in Dropbox.</p>
+          <button
+            class="danger-quiet bordered"
+            onClick={() => {
+              if (confirm("Lock Stout Notes on this browser? You'll need your password (or to connect Dropbox again) to get back in.")) void lockBrowser();
+            }}
+          >
+            Lock and forget this browser
+          </button>
+        </section>
+      )}
 
       <section>
         <h2>Evernote</h2>
@@ -136,6 +161,66 @@ function ConnectDropbox({
         </li>
       </ol>
       {error && <p class="status error">{error}</p>}
+    </>
+  );
+}
+
+/** Locks this device's Dropbox and Readwise sign-ins with a password, for opening the app on other browsers. */
+function PasswordSignIn({ lib }: { lib: Library }) {
+  const [password, setPassword] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
+  const [error, setError] = useState<string>();
+  const problem = password ? passwordProblem(password) : "";
+
+  const create = async () => {
+    setError(undefined);
+    const creds = dropboxCredentials();
+    if (!creds) return setError("Connect Dropbox on this device first.");
+    if (problem) return setError(problem);
+    if (password !== again) return setError("The two passwords don't match.");
+    setBusy(true);
+    try {
+      const vault = await lockVault({ dropbox: creds, readwise: readwiseToken() || undefined }, password);
+      await lib.store.write(VAULT_FILE, JSON.stringify(vault, null, 2) + "\n");
+      setDone(true);
+      setPassword("");
+      setAgain("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <p>
+        Choose one password that opens Stout Notes on any browser, even a public computer, without signing in to Dropbox or Readwise there.
+        Your sign-ins are locked with this password before they leave this device, so pick a long one: a phrase of four or more words works well.
+      </p>
+      <div class="field-grid flat">
+        <label>
+          New password
+          <input type="password" autocomplete="new-password" value={password} onInput={(e) => setPassword((e.target as HTMLInputElement).value)} />
+        </label>
+        <label>
+          Type it again
+          <input type="password" autocomplete="new-password" value={again} onInput={(e) => setAgain((e.target as HTMLInputElement).value)} />
+        </label>
+      </div>
+      {problem && <p class="status">{problem}</p>}
+      <button class="primary" disabled={busy || !password || !again} onClick={() => void create()}>
+        {busy ? "Locking…" : "Create password sign-in"}
+      </button>
+      {error && <p class="status error">{error}</p>}
+      {done && (
+        <p class="banner">
+          Done. Your locked sign-in is saved in Dropbox as “{VAULT_FILE}”. Tell Claude it's ready, and it will add it to the website.
+          After that, any browser opens Stout Notes with your password.
+        </p>
+      )}
     </>
   );
 }

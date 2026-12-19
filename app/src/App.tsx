@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { Library } from "./library";
 import { autoSyncReadwise } from "./readwise";
+import { fetchVault, type Vault } from "./vault";
+import { UnlockView } from "./views/UnlockView";
+import { forgetEverything, isSessionOnly } from "./prefs";
+import { clearCache } from "./library";
 import { DemoStore } from "./storage/demo";
 import { DropboxStore, finishDropboxSignIn, isDropboxConnected } from "./storage/dropbox";
 import { LibraryView, ReferenceView } from "./views/LibraryView";
@@ -74,14 +78,19 @@ export function App() {
   const [ready, setReady] = useState(false);
   const [signInError, setSignInError] = useState<string>();
   const [storeKind, setStoreKind] = useState<"demo" | "dropbox">("demo");
+  const [vault, setVault] = useState<Vault>();
+  const [skipUnlock, setSkipUnlock] = useState(() => sessionStorageFlag());
 
   useEffect(() => {
     const onHash = () => setRoute(parseRoute(location.hash));
     addEventListener("hashchange", onHash);
     finishDropboxSignIn()
       .catch((e: unknown) => setSignInError(e instanceof Error ? e.message : String(e)))
-      .finally(() => {
-        setStoreKind(isDropboxConnected() ? "dropbox" : "demo");
+      .finally(async () => {
+        const connected = isDropboxConnected();
+        // A browser that isn't signed in yet can be unlocked with the Stout Notes password.
+        if (!connected) setVault(await fetchVault());
+        setStoreKind(connected ? "dropbox" : "demo");
         setReady(true);
       });
     return () => removeEventListener("hashchange", onHash);
@@ -108,8 +117,28 @@ export function App() {
 
   const onStoreChanged = () => setStoreKind(isDropboxConnected() ? "dropbox" : "demo");
 
+  if (vault && storeKind === "demo" && !skipUnlock)
+    return (
+      <UnlockView
+        vault={vault}
+        onUnlocked={onStoreChanged}
+        onSkip={() => {
+          setSessionStorageFlag();
+          setSkipUnlock(true);
+        }}
+      />
+    );
+
   return (
     <>
+      {storeKind === "dropbox" && isSessionOnly() && (
+        <div class="public-banner">
+          Public computer: Stout Notes forgets you when this window closes.{" "}
+          <button class="link" onClick={() => void lockBrowser()}>
+            Lock now
+          </button>
+        </div>
+      )}
       {signInError && <div class="banner error">{signInError}</div>}
       {route.name === "library" && <LibraryView lib={lib} />}
       {route.name === "reference" && <ReferenceView lib={lib} />}
@@ -122,4 +151,30 @@ export function App() {
       {route.name === "import" && <ImportView lib={lib} />}
     </>
   );
+}
+
+const SKIP_KEY = "stout-notes:skip-unlock";
+
+function sessionStorageFlag(): boolean {
+  try {
+    return sessionStorage.getItem(SKIP_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function setSessionStorageFlag() {
+  try {
+    sessionStorage.setItem(SKIP_KEY, "1");
+  } catch {
+    /* not kept */
+  }
+}
+
+/** Signs this browser out of everything and removes the offline copy of the library. */
+export async function lockBrowser() {
+  forgetEverything();
+  await clearCache();
+  location.hash = "#/";
+  location.reload();
 }

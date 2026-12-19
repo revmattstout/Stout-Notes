@@ -3,6 +3,7 @@
 // what changed since last time (important with 500+ sermons on a phone).
 
 import { readFrontMatter, writeFrontMatter, type FrontMatter } from "../../src/frontmatter";
+import { isSessionOnly } from "./prefs";
 import { dirname, linkTarget, relativePath, safeFileName } from "../../src/paths";
 import type { LibraryStore } from "./storage/types";
 
@@ -30,7 +31,18 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
+/** Removes the offline copy of the library from this browser. */
+export function clearCache(): Promise<void> {
+  return new Promise((resolve) => {
+    if (typeof indexedDB === "undefined") return resolve();
+    const req = indexedDB.deleteDatabase(DB_NAME);
+    req.onsuccess = req.onerror = req.onblocked = () => resolve();
+  });
+}
+
 async function cacheGetAll(prefix: string): Promise<Map<string, { rev: string; text: string }>> {
+  // On a public computer, keep no copy of the library on disk.
+  if (isSessionOnly()) return new Map();
   const db = await openDb();
   return new Promise((resolve, reject) => {
     const out = new Map<string, { rev: string; text: string }>();
@@ -47,6 +59,7 @@ async function cacheGetAll(prefix: string): Promise<Map<string, { rev: string; t
 }
 
 async function cachePut(prefix: string, path: string, rev: string, text: string) {
+  if (isSessionOnly()) return;
   const db = await openDb();
   return new Promise<void>((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
