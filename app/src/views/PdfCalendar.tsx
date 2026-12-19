@@ -49,7 +49,32 @@ export function monthOfText(text: string): string | undefined {
 
 type PdfDoc = import("pdfjs-dist").PDFDocumentProxy;
 
+/**
+ * Safari (macOS and iPadOS up to at least 18) can't loop over a ReadableStream
+ * with `for await`, which PDF.js uses to read a page's text. Add it if missing.
+ */
+export function patchReadableStream(proto: object | undefined = globalThis.ReadableStream?.prototype) {
+  if (!proto || Symbol.asyncIterator in proto) return;
+  Object.defineProperty(proto, Symbol.asyncIterator, {
+    configurable: true,
+    writable: true,
+    value: async function* (this: ReadableStream) {
+      const reader = this.getReader();
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) return;
+          yield value;
+        }
+      } finally {
+        reader.releaseLock();
+      }
+    },
+  });
+}
+
 async function loadPdf(bytes: Uint8Array): Promise<PdfDoc> {
+  patchReadableStream();
   const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
   const worker = await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;

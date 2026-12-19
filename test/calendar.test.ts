@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findCalendar, monthOfText, startPage } from "../app/src/views/PdfCalendar.js";
+import { findCalendar, monthOfText, patchReadableStream, startPage } from "../app/src/views/PdfCalendar.js";
 
 const months = ["2027-01", "2027-02", "2027-03", "2027-04", "2027-05", "2027-06", "2027-07", "2027-08", "2027-09", "2027-10", "2027-11", "2027-12"];
 
@@ -24,5 +24,20 @@ describe("lectionary calendar", () => {
     ]);
     expect(cal?.year).toBe(2027);
     expect(cal?.pdf).toBe("Reference/attachments/2026-11-03 Lectionary Calendar 2027/b 12MO.pdf");
+  });
+});
+
+describe("patchReadableStream", () => {
+  it("lets for-await read a stream when the browser lacks it", async () => {
+    class Plain {
+      getReader() {
+        const items = [1, 2, 3];
+        return { read: async () => (items.length ? { done: false, value: items.shift() } : { done: true, value: undefined }), releaseLock() {} };
+      }
+    }
+    patchReadableStream(Plain.prototype);
+    const got: unknown[] = [];
+    for await (const v of new Plain() as unknown as AsyncIterable<unknown>) got.push(v);
+    expect(got).toEqual([1, 2, 3]);
   });
 });
