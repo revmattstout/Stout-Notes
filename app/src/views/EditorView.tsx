@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -5,6 +6,7 @@ import Image from "@tiptap/extension-image";
 import { TaskItem, TaskList } from "@tiptap/extension-list";
 import { Placeholder } from "@tiptap/extension-placeholder";
 import { Markdown } from "@tiptap/markdown";
+import { Typography } from "@tiptap/extension-typography";
 import { findScripture } from "../../../src/scripture";
 import { safeFileName } from "../../../src/paths";
 import { go, href, useLibrary } from "../App";
@@ -160,6 +162,7 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
 
   return (
     <div class="page editor-page">
+      <Desk />
       <header class="topbar">
         <a href={href({ name: home })} class="back" onClick={() => void save()}>
           {fromReadwise ? "← Readwise" : isRef ? "← Reference material" : "← Sermons"}
@@ -188,23 +191,9 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
         </div>
       )}
 
-      <input
-        class="title-input"
-        value={str(doc.data.title)}
-        placeholder={isRef ? "Title" : "Sermon title"}
-        onInput={(e) => {
-          const title = (e.target as HTMLInputElement).value;
-          update((d) => {
-            const data: Doc["data"] = { ...d.data, title };
-            // Fill in the passage from the title if it names one and none is set yet.
-            if (!isRef && !str(d.data.scripture)) data.scripture = findScripture(title) ?? "";
-            return { ...d, data };
-          });
-        }}
-      />
 
       {!isRef && (
-        <details class="fields" open={isCurrent}>
+        <details class="fields">
           <summary>
             {[str(doc.data.scripture), str(doc.data.series), preached.length ? `Preached ${preached.map(formatDate).join(", ")}` : planned ? `Planned for ${formatDate(planned)}` : "Not yet preached"]
               .filter(Boolean)
@@ -296,6 +285,23 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
       <RichEditor
         markdown={doc.body}
         onChange={(body) => update((d) => ({ ...d, body }))}
+        head={
+        <input
+          class="title-input"
+          spellcheck={true}
+          value={str(doc.data.title)}
+          placeholder={isRef ? "Title" : "Sermon title"}
+          onInput={(e) => {
+            const title = (e.target as HTMLInputElement).value;
+            update((d) => {
+              const data: Doc["data"] = { ...d.data, title };
+              // Fill in the passage from the title if it names one and none is set yet.
+              if (!isRef && !str(d.data.scripture)) data.scripture = findScripture(title) ?? "";
+              return { ...d, data };
+            });
+          }}
+        />
+        }
       />
     </div>
   );
@@ -312,7 +318,7 @@ function PreachedPicker({ initial, onPick }: { initial?: string; onPick: (date: 
 }
 
 /** A word-processor style editor that reads and writes Markdown. */
-function RichEditor({ markdown, onChange }: { markdown: string; onChange: (md: string) => void }) {
+function RichEditor({ markdown, onChange, head }: { markdown: string; onChange: (md: string) => void; head?: ComponentChildren }) {
   const el = useRef<HTMLDivElement>(null);
   const editorRef = useRef<Editor | undefined>(undefined);
   const [, force] = useState(0);
@@ -328,10 +334,12 @@ function RichEditor({ markdown, onChange }: { markdown: string; onChange: (md: s
         TaskList,
         TaskItem.configure({ nested: true }),
         Placeholder.configure({ placeholder: "Start writing…" }),
+        Typography,
         Markdown,
       ],
       content: markdown,
       contentType: "markdown",
+      editorProps: { attributes: { spellcheck: "true", autocorrect: "on", autocapitalize: "sentences" } },
       onUpdate: ({ editor }) => onChangeRef.current(editor.getMarkdown()),
       onSelectionUpdate: () => force((n) => n + 1),
       onTransaction: () => force((n) => n + 1),
@@ -342,12 +350,12 @@ function RichEditor({ markdown, onChange }: { markdown: string; onChange: (md: s
   }, []);
 
   const e = editorRef.current;
-  const btn = (label: string, title: string, active: boolean, run: () => void) => (
+  const btn = (label: string, title: string, active: boolean, run: () => void, cls = "") => (
     <button
       type="button"
       title={title}
       aria-label={title}
-      class={active ? "on" : ""}
+      class={`${cls} ${active ? "on" : ""}`.trim()}
       onMouseDown={(ev) => ev.preventDefault()}
       onClick={run}
     >
@@ -355,25 +363,79 @@ function RichEditor({ markdown, onChange }: { markdown: string; onChange: (md: s
     </button>
   );
 
+  const style = !e
+    ? "p"
+    : e.isActive("heading", { level: 2 })
+      ? "h2"
+      : e.isActive("heading", { level: 3 })
+        ? "h3"
+        : e.isActive("blockquote")
+          ? "quote"
+          : "p";
+  const setStyle = (v: string) => {
+    if (!e) return;
+    const c = e.chain().focus();
+    if (e.isActive("blockquote") && v !== "quote") c.lift("blockquote");
+    if (v === "h2") c.setHeading({ level: 2 });
+    else if (v === "h3") c.setHeading({ level: 3 });
+    else c.setParagraph();
+    if (v === "quote" && !e.isActive("blockquote")) c.wrapIn("blockquote");
+    c.run();
+  };
+  const words = e ? countWords(e.getText()) : 0;
+
   return (
     <div class="rich">
       {e && (
-        <div class="toolbar" role="toolbar">
-          {btn("B", "Bold", e.isActive("bold"), () => e.chain().focus().toggleBold().run())}
-          {btn("I", "Italic", e.isActive("italic"), () => e.chain().focus().toggleItalic().run())}
-          {btn("U", "Underline", e.isActive("underline"), () => e.chain().focus().toggleUnderline().run())}
-          {btn("H1", "Big heading", e.isActive("heading", { level: 2 }), () => e.chain().focus().toggleHeading({ level: 2 }).run())}
-          {btn("H2", "Small heading", e.isActive("heading", { level: 3 }), () => e.chain().focus().toggleHeading({ level: 3 }).run())}
+        <div class="toolbar" role="toolbar" aria-label="Formatting">
+          <select class="style-pick" aria-label="Text style" value={style} onChange={(ev) => setStyle((ev.target as HTMLSelectElement).value)}>
+            <option value="p">Body text</option>
+            <option value="h2">Heading</option>
+            <option value="h3">Subheading</option>
+            <option value="quote">Quote</option>
+          </select>
+          <span class="sep" />
+          {btn("B", "Bold (⌘B)", e.isActive("bold"), () => e.chain().focus().toggleBold().run(), "fmt-b")}
+          {btn("I", "Italic (⌘I)", e.isActive("italic"), () => e.chain().focus().toggleItalic().run(), "fmt-i")}
+          {btn("U", "Underline (⌘U)", e.isActive("underline"), () => e.chain().focus().toggleUnderline().run(), "fmt-u")}
+          <span class="sep" />
           {btn("•", "Bulleted list", e.isActive("bulletList"), () => e.chain().focus().toggleBulletList().run())}
           {btn("1.", "Numbered list", e.isActive("orderedList"), () => e.chain().focus().toggleOrderedList().run())}
           {btn("☐", "Checklist", e.isActive("taskList"), () => e.chain().focus().toggleTaskList().run())}
-          {btn("❝", "Quote", e.isActive("blockquote"), () => e.chain().focus().toggleBlockquote().run())}
-          {btn("—", "Page divider", false, () => e.chain().focus().setHorizontalRule().run())}
-          {btn("↶", "Undo", false, () => e.chain().focus().undo().run())}
-          {btn("↷", "Redo", false, () => e.chain().focus().redo().run())}
+          {btn("—", "Page break (new page in pulpit mode)", false, () => e.chain().focus().setHorizontalRule().run())}
+          <span class="sep" />
+          {btn("↶", "Undo (⌘Z)", false, () => e.chain().focus().undo().run())}
+          {btn("↷", "Redo (⇧⌘Z)", false, () => e.chain().focus().redo().run())}
         </div>
       )}
-      <div ref={el} class="prose" />
+      <div class="sheet">
+        {head}
+        <div ref={el} class="prose" />
+      </div>
+      {e && (
+        <div class="wordcount" aria-live="polite">
+          {words.toLocaleString()} {words === 1 ? "word" : "words"} · about {preachMinutes(words)} min to preach
+        </div>
+      )}
     </div>
   );
+}
+
+/** Words as a word processor counts them. */
+export function countWords(text: string): number {
+  return (text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu) ?? []).length;
+}
+
+/** Minutes at an unhurried preaching pace of 130 words a minute. */
+export function preachMinutes(words: number): number {
+  return Math.max(words ? 1 : 0, Math.round(words / 130));
+}
+
+/** Puts the page on a grey desk while the editor is open, like a word processor. */
+function Desk() {
+  useEffect(() => {
+    document.body.classList.add("desk");
+    return () => document.body.classList.remove("desk");
+  }, []);
+  return null;
 }
