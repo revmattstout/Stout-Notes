@@ -18,56 +18,59 @@ interface Auth {
   expiresAt: number;
 }
 
-export function redirectUri(): string {
-  return location.origin + location.pathname;
-}
-
 function b64url(bytes: Uint8Array): string {
   let s = "";
   for (const b of bytes) s += String.fromCharCode(b);
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** Sends the browser to Dropbox to sign in. */
-export async function startDropboxSignIn(appKey: string): Promise<void> {
+/**
+ * Starts sign-in and returns the Dropbox page to open. Dropbox shows a code
+ * there, which the person copies back into the app. This works the same in
+ * Safari, in a home-screen app and in an embedded preview, where a redirect
+ * back to the app would land in the wrong place.
+ */
+export async function prepareDropboxSignIn(appKey: string): Promise<string> {
   const verifier = b64url(crypto.getRandomValues(new Uint8Array(48)));
   const challenge = b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier))));
-  sessionStorage.setItem(VERIFIER_KEY, JSON.stringify({ verifier, appKey }));
+  setPref(VERIFIER_KEY, JSON.stringify({ verifier, appKey }));
   const url = new URL("https://www.dropbox.com/oauth2/authorize");
   url.search = new URLSearchParams({
     client_id: appKey,
     response_type: "code",
     code_challenge: challenge,
     code_challenge_method: "S256",
-    redirect_uri: redirectUri(),
     token_access_type: "offline",
   }).toString();
-  location.assign(url.toString());
+  return url.toString();
 }
 
-/** Finishes sign-in when Dropbox sends the browser back with ?code=. Returns true if it did. */
-export async function finishDropboxSignIn(): Promise<boolean> {
-  const params = new URLSearchParams(location.search);
-  const code = params.get("code");
-  const pending = sessionStorage.getItem(VERIFIER_KEY);
-  if (!code || !pending) return false;
+/** Finishes sign-in with the code Dropbox showed. */
+export async function finishDropboxSignInWithCode(code: string): Promise<void> {
+  const pending = getPref(VERIFIER_KEY);
+  if (!pending) throw new Error("Start again: press Open Dropbox first, then paste the new code.");
   const { verifier, appKey } = JSON.parse(pending) as { verifier: string; appKey: string };
-  sessionStorage.removeItem(VERIFIER_KEY);
   const res = await fetch("https://api.dropboxapi.com/oauth2/token", {
     method: "POST",
-    body: new URLSearchParams({
-      code,
-      grant_type: "authorization_code",
-      code_verifier: verifier,
-      client_id: appKey,
-      redirect_uri: redirectUri(),
-    }),
+    body: new URLSearchParams({ code: code.trim(), grant_type: "authorization_code", code_verifier: verifier, client_id: appKey }),
   });
-  history.replaceState(null, "", location.pathname + location.hash);
-  if (!res.ok) throw new Error(`Dropbox sign-in failed: ${await res.text()}`);
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(
+      /invalid_grant|expired/i.test(text)
+        ? "That code didn't work (codes expire after a few minutes and work once). Press Open Dropbox again for a new one."
+        : `Dropbox refused the sign-in: ${text.slice(0, 200)}`,
+    );
+  }
+  setPref(VERIFIER_KEY, null);
   const t = (await res.json()) as { access_token: string; refresh_token: string; expires_in: number };
   saveAuth({ appKey, accessToken: t.access_token, refreshToken: t.refresh_token, expiresAt: Date.now() + t.expires_in * 1000 });
-  return true;
+}
+
+/** Older sign-ins that came back with ?code= in the address: clear it from the address bar. */
+export async function finishDropboxSignIn(): Promise<boolean> {
+  if (new URLSearchParams(location.search).has("code")) history.replaceState(null, "", location.pathname + location.hash);
+  return false;
 }
 
 function loadAuth(): Auth | undefined {

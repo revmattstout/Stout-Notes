@@ -147,3 +147,6 @@ details .sermons { border-top: 1px solid var(--line); border-radius: 0 0 var(--r
 .page label .small { display: block; }
 .page label input[type="file"] { padding: 8px; }
 .report { white-space: pre-wrap; background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 12px; font-size: 0.85rem; }
+a.button { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border-radius: 8px; text-decoration: none; border: 1px solid var(--line); background: var(--paper); }
+a.button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.steps li { margin-bottom: 14px; }
