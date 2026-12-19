@@ -65,7 +65,10 @@ export function LibraryView({ lib }: { lib: Library }) {
   return (
     <div class="page">
       <header class="topbar">
-        <h1>Sermons</h1>
+        <h1 class="with-logo">
+          <img class="logo" src={`${import.meta.env.BASE_URL}icon.svg`} alt="Stout Notes" width={40} height={40} />
+          Sermons
+        </h1>
         <span class="season-tag" title={`This Sunday in the Christian year. Today is in ${seasonOf().name}, which sets the app's colors.`}>
           {seasonLabel()}
         </span>
