@@ -90,6 +90,17 @@ export function disconnectDropbox() {
   setPref(AUTH_KEY, null);
 }
 
+/** What another browser needs to use this Dropbox connection: the app key and the long-lived refresh token. */
+export function dropboxCredentials(): { appKey: string; refreshToken: string } | undefined {
+  const a = loadAuth();
+  return a ? { appKey: a.appKey, refreshToken: a.refreshToken } : undefined;
+}
+
+/** Signs this browser in with credentials from a password unlock; the first request fetches a fresh access token. */
+export function signInWithDropboxCredentials(c: { appKey: string; refreshToken: string }) {
+  saveAuth({ appKey: c.appKey, refreshToken: c.refreshToken, accessToken: "", expiresAt: 0 });
+}
+
 /** Dropbox-API-Arg is an HTTP header, so non-ASCII characters (curly quotes, accents) must be escaped. */
 function headerArg(arg: unknown): string {
   return JSON.stringify(arg).replace(/[\u007f-\uffff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
