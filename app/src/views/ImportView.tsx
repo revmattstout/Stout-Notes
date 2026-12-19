@@ -21,6 +21,10 @@ type Phase =
   | { kind: "done"; report: ImportReport; written: number; skipped: string[]; reportText: string }
   | { kind: "error"; message: string };
 
+function formatSize(bytes: number): string {
+  return bytes > 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${Math.max(1, Math.round(bytes / 1e6))} MB`;
+}
+
 export function ImportView({ lib }: { lib: Library }) {
   const [picked, setPicked] = useState<Partial<Record<NotebookRole, File[]>>>({});
   const [phase, setPhase] = useState<Phase>({ kind: "choose" });
@@ -31,7 +35,22 @@ export function ImportView({ lib }: { lib: Library }) {
       const notebooks: NotebookInput[] = [];
       for (const { role } of ROLES) {
         for (const file of picked[role] ?? []) {
-          notebooks.push({ name: file.name.replace(/\.enex$/i, ""), role, notes: parseEnex(await file.text()) });
+          setPhase({ kind: "working", step: `Reading ${file.name} (${formatSize(file.size)})`, done: 0, total: 0 });
+          let xml: string;
+          try {
+            xml = await file.text();
+          } catch {
+            throw new Error(
+              `Couldn't read "${file.name}". This usually means the file changed after you chose it (for example, Evernote was still saving it, or it was exported again), or it is stored only in iCloud and not on this Mac. Wait for the export to finish, choose the file again, and press Import.`,
+            );
+          }
+          let notes;
+          try {
+            notes = parseEnex(xml);
+          } catch (e) {
+            throw new Error(`"${file.name}" doesn't look like an Evernote export (.enex): ${e instanceof Error ? e.message : e}`);
+          }
+          notebooks.push({ name: file.name.replace(/\.enex$/i, ""), role, notes });
         }
       }
       const { files, report } = importLibrary(notebooks);
@@ -133,7 +152,20 @@ export function ImportView({ lib }: { lib: Library }) {
         </>
       )}
 
-      {phase.kind === "error" && <div class="banner error">The import stopped: {phase.message}</div>}
+      {phase.kind === "error" && (
+        <>
+          <div class="banner error">The import stopped: {phase.message}</div>
+          <p class="muted small">Nothing already in your library was changed.</p>
+          <button
+            onClick={() => {
+              setPicked({});
+              setPhase({ kind: "choose" });
+            }}
+          >
+            Choose the files again
+          </button>
+        </>
+      )}
     </div>
   );
 }
