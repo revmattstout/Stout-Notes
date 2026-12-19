@@ -192,11 +192,32 @@ export class Library {
   }
 
   sermons(): Doc[] {
-    return [...this.docs.values()].filter((d) => str(d.data.type) === "sermon");
+    return [...this.docs.values()].filter((d) => str(d.data.type) === "sermon" && !isReference(d.path));
+  }
+
+  /** Notes kept for reference (templates, calendars, checklists): everything in the Reference folder. */
+  reference(): Doc[] {
+    return [...this.docs.values()].filter((d) => isReference(d.path) && d.path.endsWith(".md"));
+  }
+
+  async createReference(title: string): Promise<Doc> {
+    const doc: Doc = {
+      path: uniquePath(this, `${REFERENCE_DIR}/${safeFileName(title || "New note")}.md`),
+      rev: "",
+      data: { title: title || "New note", type: "reference", tags: [], created: localIsoDate(new Date()) },
+      body: "",
+    };
+    return (await this.save(doc)).doc;
   }
 }
 
 /** Rewrites relative links and images in Markdown so they still point at the same files from another folder. */
+export const REFERENCE_DIR = "Reference";
+
+export function isReference(path: string): boolean {
+  return path.startsWith(`${REFERENCE_DIR}/`);
+}
+
 export function relinkBody(md: string, fromDir: string, toDir: string): string {
   if (fromDir === toDir) return md;
   return md.replace(/(\]\()(<[^>]+>|[^)\s]+)/g, (whole, open: string, target: string) => {
@@ -220,7 +241,7 @@ function uniquePath(lib: Library, path: string): string {
 export function parse(path: string, rev: string, text: string): Doc {
   const { data, body } = readFrontMatter(text);
   if (!data.title) data.title = path.slice(path.lastIndexOf("/") + 1).replace(/\.md$/i, "");
-  if (!data.type) data.type = path.startsWith("Sermons/") ? "sermon" : path.startsWith("Sermon log/") ? "sermon log" : "note";
+  if (!data.type) data.type = isReference(path) ? "reference" : path.startsWith("Sermons/") ? "sermon" : path.startsWith("Sermon log/") ? "sermon log" : "note";
   return { path, rev, data, body: body.replace(/^\n/, "") };
 }
 
