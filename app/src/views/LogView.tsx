@@ -3,7 +3,7 @@
 // preachers) from the old Evernote log notes; anything newer is grouped by
 // each sermon's own series and church fields.
 
-import { useMemo } from "preact/hooks";
+import { useMemo, useState } from "preact/hooks";
 import { marked } from "marked";
 import { go, href, useLibrary } from "../App";
 import { formatDate, list, localIsoDate, str, type Doc, type Library } from "../library";
@@ -21,6 +21,8 @@ interface Group {
   series: string;
   description: string;
   rows: Row[];
+  /** The series name the old log used for these days, so guest Sundays stay with their series after a rename. */
+  logSeries: Set<string>;
 }
 
 export function LogView({ lib, year }: { lib: Library; year?: string }) {
@@ -64,40 +66,47 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
   }
   for (const k of [...byDate.keys(), ...logged.keys()]) if (k.startsWith(y)) days.add(k);
 
-  // Group the days. Each church's run of a series stays together, even when
-  // another church's days fall in between (a campus ministry on Mondays, say);
-  // a series name used twice in a year ("Lectionary") makes two groups.
+  // Group the days: every Sunday with the same series (at the same church)
+  // goes under one heading for the year, placed where the series first appears.
   const groups: Group[] = [];
-  const openByChurch = new Map<string, Group>();
+  const byKey = new Map<string, Group>();
+  // The old log's series name → the series its sermons now carry, so guest Sundays follow a rename.
+  const renamed = new Map<string, string>();
   let loose: Group | undefined;
   for (const date of [...days].sort()) {
     const docs = byDate.get(date) ?? [];
     for (const entry of logged.get(date) ?? [{ church: "", series: "", description: "", text: "" }]) {
-      const doc = docs[0];
-      let { church, series, description } = entry;
-      if (!entry.text && doc) {
-        // Not in an old log: use the sermon's own fields.
-        church = str(doc.data.church).split(",").at(-1)!.trim();
-        series = str(doc.data.series);
-        description = str(doc.data.series_description);
-      }
       // When two churches heard different sermons that day, show each its own.
       const named = entry.text ? docs.filter((d) => sameTitle(str(d.data.title), entry.text)) : [];
       const shown = named.length ? named : docs;
+      const doc = shown[0];
       const row: Row = { date, docs: shown, note: shown.length ? undefined : entry.text || undefined };
+      // A sermon's own Series field decides its group, so editing the note moves it in the log.
+      // The old log supplies the church, and the series for days with no sermon (guest preachers).
+      let { church, series, description } = entry;
+      if (doc) {
+        if (!entry.text) church = str(doc.data.church).split(",").at(-1)!.trim();
+        series = str(doc.data.series);
+        description = str(doc.data.series_description) || (series === entry.series ? entry.description : "");
+        if (entry.series) renamed.set(`${church}\u0000${entry.series}`, series);
+      } else if (entry.series) {
+        series = renamed.get(`${church}\u0000${entry.series}`) ?? series;
+      }
       if (!series && !church) {
-        if (!loose) groups.push((loose = { key: `loose-${date}`, church: "", series: "", description: "", rows: [] }));
+        if (!loose) groups.push((loose = { key: `loose-${date}`, church: "", series: "", description: "", rows: [], logSeries: new Set<string>() }));
         loose.rows.push(row);
         continue;
       }
       loose = undefined;
-      let g = openByChurch.get(church);
-      if (!g || g.series !== series) {
-        g = { key: `${church}\u0000${series}\u0000${date}`, church, series, description, rows: [] };
-        openByChurch.set(church, g);
+      const key = `${church}\u0000${series}`;
+      let g = byKey.get(key);
+      if (!g) {
+        g = { key, church, series, description, rows: [], logSeries: new Set<string>() };
+        byKey.set(key, g);
         groups.push(g);
       }
       if (!g.description && description) g.description = description;
+      g.logSeries.add(entry.series);
       g.rows.push(row);
     }
   }
@@ -117,13 +126,7 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
       </header>
       {groups.map((g) => (
         <section key={g.key} class="log-group">
-          {(g.series || g.church) && (
-            <header class="log-series">
-              <h2>{g.series || g.church}</h2>
-              {g.description && <p class="description">{g.description}</p>}
-              {g.series && g.church && <p class="muted church">{g.church}</p>}
-            </header>
-          )}
+          {(g.series || g.church) && <SeriesHeader lib={lib} group={g} logs={yearLogs} />}
           <table class="log">
             <tbody>
               {g.rows.map((r) => (
@@ -152,6 +155,104 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
       ))}
     </div>
   );
+}
+
+/** A series heading; Edit renames the series (and its description) on every sermon in the group and in the old log. */
+function SeriesHeader({ lib, group: g, logs }: { lib: Library; group: Group; logs: Doc[] }) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(g.series);
+  const [description, setDescription] = useState(g.description);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const save = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await renameSeries(lib, g, logs, name.trim(), description.trim());
+      setEditing(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (!editing)
+    return (
+      <header class="log-series">
+        <div class="log-series-title">
+          <h2>{g.series || g.church}</h2>
+          <button
+            class="edit-series"
+            onClick={() => {
+              setName(g.series);
+              setDescription(g.description);
+              setEditing(true);
+            }}
+          >
+            {g.series ? "Edit" : "Add series"}
+          </button>
+        </div>
+        {g.description && <p class="description">{g.description}</p>}
+        {g.series && g.church && <p class="muted church">{g.church}</p>}
+      </header>
+    );
+  return (
+    <header class="log-series editing">
+      <label>
+        Series
+        <input value={name} onInput={(e) => setName((e.target as HTMLInputElement).value)} placeholder="Series title" />
+      </label>
+      <label>
+        Description
+        <input value={description} onInput={(e) => setDescription((e.target as HTMLInputElement).value)} placeholder="A series on…" />
+      </label>
+      <p class="muted">Changes the series on the {g.rows.filter((r) => r.docs.length).length} sermons below.</p>
+      {error && <p class="error">{error}</p>}
+      <div class="row">
+        <button class="primary" disabled={busy} onClick={() => void save()}>
+          {busy ? "Saving…" : "Save"}
+        </button>
+        <button disabled={busy} onClick={() => setEditing(false)}>
+          Cancel
+        </button>
+      </div>
+    </header>
+  );
+}
+
+async function renameSeries(lib: Library, g: Group, logs: Doc[], name: string, description: string) {
+  const docs = [...new Map(g.rows.flatMap((r) => r.docs).map((d) => [d.path, d])).values()];
+  for (const d of docs) {
+    const current = lib.docs.get(d.path) ?? d;
+    if (str(current.data.series) === name && str(current.data.series_description) === description) continue;
+    await lib.save({ ...current, data: { ...current.data, series: name, series_description: description } });
+  }
+  // Keep the old log's own record in step, so guest Sundays in this run move with it.
+  const days = new Set(g.rows.map((r) => r.date));
+  for (const log of logs) {
+    if (g.church && str(log.data.church) !== g.church) continue;
+    const dates = list(log.data.dates);
+    if (!dates.some((d) => days.has(d))) continue;
+    const dateSeries = [...list(log.data.date_series)];
+    dates.forEach((d, i) => {
+      if (days.has(d) && g.logSeries.has(dateSeries[i] ?? "")) dateSeries[i] = name;
+    });
+    const names = [...list(log.data.series_names)];
+    const descriptions = [...list(log.data.series_descriptions)];
+    const at = names.indexOf(name);
+    if (at >= 0) descriptions[at] = description;
+    else {
+      names.push(name);
+      descriptions.push(description);
+    }
+    const current = lib.docs.get(log.path) ?? log;
+    await lib.save({
+      ...current,
+      data: { ...current.data, date_series: dateSeries, series_names: names, series_descriptions: descriptions },
+    });
+  }
 }
 
 function sameTitle(a: string, b: string): boolean {

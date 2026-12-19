@@ -178,8 +178,28 @@ export class Library {
     }
   }
 
+  /** Every series name used on a sermon, newest first. */
+  seriesNames(): string[] {
+    const latest = new Map<string, string>();
+    for (const d of this.sermons()) {
+      const s = str(d.data.series);
+      if (s && (latest.get(s) ?? "") < docDate(d)) latest.set(s, docDate(d));
+    }
+    return [...latest.entries()].sort((a, b) => b[1].localeCompare(a[1])).map(([s]) => s);
+  }
+
+  /** The description most recently given to a series, if any. */
+  seriesDescription(series: string): string {
+    let best: Doc | undefined;
+    for (const d of this.sermons())
+      if (str(d.data.series) === series && str(d.data.series_description) && (!best || docDate(d) > docDate(best))) best = d;
+    return best ? str(best.data.series_description) : "";
+  }
+
   async createSermon(title: string): Promise<Doc> {
     const today = localIsoDate(new Date());
+    // A new sermon joins the series the current series is in (the last one in the list).
+    const last = this.currentSeries().at(-1);
     const doc: Doc = {
       path: uniquePath(this, `Sermons/Current series/${today} ${safeFileName(title || "New sermon")}.md`),
       rev: "",
@@ -189,8 +209,9 @@ export class Library {
         status: "in progress",
         preached: [],
         scripture: "",
-        series: "",
-        church: "",
+        series: last ? str(last.data.series) : "",
+        series_description: last ? str(last.data.series_description) : "",
+        church: last ? (str(last.data.church).split(",").at(-1) ?? "").trim() : "",
         tags: [],
         created: today,
       },

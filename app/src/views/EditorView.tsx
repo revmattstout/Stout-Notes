@@ -119,6 +119,17 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
     }
   };
 
+  // Picking a series you've used before brings its description along; a new series starts without one.
+  const setSeries = (series: string) =>
+    update((d) => {
+      const data: Doc["data"] = { ...d.data, series };
+      const known = lib.seriesDescription(series);
+      const old = str(d.data.series_description);
+      if (known) data.series_description = known;
+      else if (old && old === lib.seriesDescription(str(d.data.series))) data.series_description = "";
+      return { ...d, data };
+    });
+
   const remove = async () => {
     const d = docRef.current ?? doc;
     const what = isRef ? "note" : "sermon";
@@ -200,7 +211,12 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
             </label>
             <label>
               Series
-              <input value={str(doc.data.series)} onInput={(e) => setField("series", (e.target as HTMLInputElement).value)} />
+              <input value={str(doc.data.series)} list="series-names" onInput={(e) => setSeries((e.target as HTMLInputElement).value)} />
+                <datalist id="series-names">
+                  {lib.seriesNames().map((n) => (
+                    <option key={n} value={n} />
+                  ))}
+                </datalist>
             </label>
             <label>
               Series description
