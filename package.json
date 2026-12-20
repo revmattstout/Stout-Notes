@@ -2,7 +2,7 @@
   "name": "stout-notes",
   "version": "0.1.0",
   "private": true,
-  "description": "Matt's sermon and notes library: Markdown files in Dropbox, with an Evernote importer.",
+  "description": "A sermon and notes library: Markdown files in Dropbox, with an Evernote importer.",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -16,7 +16,8 @@
     "test": "vitest run",
     "import": "tsx src/cli.ts",
     "dev": "vite --config app/vite.config.ts",
-    "build:app": "vite build --config app/vite.config.ts"
+    "build:app": "vite build --config app/vite.config.ts",
+    "build:blank": "VITE_EDITION=blank vite build --config app/vite.config.ts --outDir ../dist-app/start --emptyOutDir && rm -f dist-app/start/vault.json"
   },
   "dependencies": {
     "@tiptap/core": "^3.35.3",

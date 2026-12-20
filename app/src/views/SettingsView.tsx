@@ -6,11 +6,12 @@ import { readwiseToken } from "../readwise";
 import { lockVault, passwordProblem, VAULT_FILE } from "../vault";
 import type { Library } from "../library";
 import { getPref, setPref } from "../prefs";
+import { BLANK, BUILT_IN_DROPBOX_APP_KEY } from "../edition";
 
 const APP_KEY = "stout-notes:dropbox-app-key";
 
 export function SettingsView({ lib, onStoreChanged }: { lib: Library; onStoreChanged: () => void }) {
-  const [appKey, setAppKey] = useState(() => getPref(APP_KEY) ?? import.meta.env.VITE_DROPBOX_APP_KEY ?? "");
+  const [appKey, setAppKey] = useState(() => getPref(APP_KEY) || BUILT_IN_DROPBOX_APP_KEY);
   const connected = isDropboxConnected();
 
   return (
@@ -41,7 +42,7 @@ export function SettingsView({ lib, onStoreChanged }: { lib: Library; onStoreCha
         )}
       </section>
 
-      {connected && (
+      {connected && !BLANK && (
         <section>
           <h2>Password sign-in</h2>
           <PasswordSignIn lib={lib} />
@@ -55,7 +56,7 @@ export function SettingsView({ lib, onStoreChanged }: { lib: Library; onStoreCha
           <button
             class="danger-quiet bordered"
             onClick={() => {
-              if (confirm("Lock Stout Notes on this browser? You'll need your password (or to connect Dropbox again) to get back in.")) void lockBrowser();
+              if (confirm(BLANK ? "Sign out and forget this browser? You'll need to connect Dropbox again to get back in." : "Lock Stout Notes on this browser? You'll need your password (or to connect Dropbox again) to get back in.")) void lockBrowser();
             }}
           >
             Lock and forget this browser
@@ -132,12 +133,15 @@ function ConnectDropbox({
     <>
       <p>Connect Dropbox to use your own sermons. Until then, the app shows a few sample sermons kept only in this browser.</p>
       <ol class="steps">
-        <li>
-          <label>
-            Paste your Dropbox app key
-            <input value={appKey} onInput={(e) => setAppKey((e.target as HTMLInputElement).value.trim())} placeholder="e.g. abc123xyz" />
-          </label>
-        </li>
+        {/* With a Dropbox app built in, nobody needs to make their own or paste its key. */}
+        {!BUILT_IN_DROPBOX_APP_KEY && (
+          <li>
+            <label>
+              Paste your Dropbox app key
+              <input value={appKey} onInput={(e) => setAppKey((e.target as HTMLInputElement).value.trim())} placeholder="e.g. abc123xyz" />
+            </label>
+          </li>
+        )}
         <li>
           {authUrl ? (
             <a class="button primary" href={authUrl} target="_blank" rel="noopener">

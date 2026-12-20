@@ -19,6 +19,7 @@ import { SettingsView } from "./views/SettingsView";
 import { ImportView } from "./views/ImportView";
 import { PopoutPanel } from "./views/PopoutPanel";
 import { usePopout } from "./popout";
+import { BLANK } from "./edition";
 
 /** Hash routes: #/  #/edit/<path>  #/pulpit/<path>  #/log/<year>  #/settings */
 export type Route =
@@ -98,7 +99,8 @@ export function App() {
       .finally(async () => {
         const connected = isDropboxConnected();
         // A browser that isn't signed in yet can be unlocked with the Stout Notes password.
-        if (!connected) setVault(await fetchVault());
+        // The blank copy for other people never offers Matt's password sign-in.
+        if (!connected && !BLANK) setVault(await fetchVault());
         setStoreKind(connected ? "dropbox" : "demo");
         setReady(true);
       });

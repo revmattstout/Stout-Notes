@@ -1,4 +1,5 @@
 import { useMemo, useState } from "preact/hooks";
+import { APP_NAME, BLANK } from "../edition";
 import { comingSunday, seasonIcon, seasonLabel, seasonOf } from "../season";
 import { currentSeriesName } from "../planning";
 import { quoteOfTheDay } from "../dailyQuote";
@@ -372,7 +373,12 @@ export function PageHeading({ lib, title }: { lib: Library; title: string }) {
 
 export function StatusLine({ lib }: { lib: Library }) {
   const s = lib.status;
-  const where = lib.store.kind === "demo" ? "Sample library in this browser. Connect Dropbox in Settings to use your sermons." : "";
+  const where =
+    lib.store.kind !== "demo"
+      ? ""
+      : BLANK
+        ? `Welcome to ${APP_NAME}! These are sample sermons, kept only in this browser so you can look around. When you're ready, connect your Dropbox in Settings: your own sermons then live in your Dropbox (in Apps / ${APP_NAME}) and sync to all your devices.`
+        : "Sample library in this browser. Connect Dropbox in Settings to use your sermons.";
   if (s.kind === "loading" && s.total > 0)
     return (
       <p class="status">
