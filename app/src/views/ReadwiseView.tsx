@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { href, useLibrary } from "../App";
 import { list, str, type Doc, type Library } from "../library";
-import { autoSyncReadwise, checkToken, lastReadwiseSync, readwiseToken, runReadwiseSync, setReadwiseToken } from "../readwise";
+import { autoSyncReadwise, checkToken, lastReadwiseSync, matchingHighlights, readwiseToken, runReadwiseSync, setReadwiseToken } from "../readwise";
 import { StatusLine, Tabs } from "./LibraryView";
 
 /** Highlights from Readwise: one note per book or article, searchable. */
@@ -47,6 +47,8 @@ export function ReadwiseView({ lib }: { lib: Library }) {
     [all, q],
   );
 
+  const hitCount = useMemo(() => (q ? docs.reduce((n, d) => n + matchingHighlights(d.body, q).length, 0) : 0), [docs, q]);
+
   return (
     <div class="page">
       <header class="topbar">
@@ -82,19 +84,45 @@ export function ReadwiseView({ lib }: { lib: Library }) {
             value={query}
             onInput={(e) => setQuery((e.target as HTMLInputElement).value)}
           />
-          {q && <p class="status">{docs.length === 1 ? "1 source matches." : `${docs.length} sources match.`}</p>}
+          {q && (
+            <p class="status">
+              {hitCount === 1 ? "1 highlight" : `${hitCount} highlights`} in {docs.length === 1 ? "1 source" : `${docs.length} sources`}.
+            </p>
+          )}
           <ul class="sermons">
-            {docs.map((d) => (
-              <li key={d.path}>
-                <a href={href({ name: "edit", path: d.path })}>
-                  <span class="title">{str(d.data.title)}</span>
-                  <span class="meta">
-                    {[str(d.data.author), category(str(d.data.category)), countLabel(str(d.data.highlights))].filter(Boolean).join(" · ")}
-                  </span>
-                  {q && snippet(d.body, q) && <span class="snippet">“{snippet(d.body, q)}”</span>}
-                </a>
-              </li>
-            ))}
+            {docs.map((d) => {
+              const found = q ? matchingHighlights(d.body, q) : [];
+              return (
+                <li key={d.path}>
+                  <a href={href({ name: "edit", path: d.path })}>
+                    <span class="title">{str(d.data.title)}</span>
+                    <span class="meta">
+                      {[str(d.data.author), category(str(d.data.category)), countLabel(str(d.data.highlights))].filter(Boolean).join(" · ")}
+                    </span>
+                  </a>
+                  {found.length > 0 && (
+                    <ol class="found-highlights">
+                      {found.map((h, i) => (
+                        <li key={i}>
+                          <blockquote>
+                            <Marked text={h.text} q={q} />
+                          </blockquote>
+                          {h.note && (
+                            <p class="found-note">
+                              <strong>Note:</strong> <Marked text={h.note} q={q} />
+                            </p>
+                          )}
+                          <div class="found-meta">
+                            {h.meta && <span class="muted small">{h.meta}</span>}
+                            <CopyButton text={h.text} />
+                          </div>
+                        </li>
+                      ))}
+                    </ol>
+                  )}
+                </li>
+              );
+            })}
           </ul>
           {!docs.length && <p class="muted">{q ? "Nothing matches." : busy ? "" : "No highlights yet. Tap Sync now."}</p>}
           <p class="small muted readwise-forget">
@@ -189,4 +217,37 @@ function category(c: string): string {
 
 function countLabel(n: string): string {
   return n ? `${n} ${n === "1" ? "highlight" : "highlights"}` : "";
+}
+
+/** Text with each place the search words appear marked. */
+function Marked({ text, q }: { text: string; q: string }) {
+  const parts: (string | preact.JSX.Element)[] = [];
+  const lower = text.toLowerCase();
+  let from = 0;
+  for (let i = lower.indexOf(q); q && i >= 0; i = lower.indexOf(q, from)) {
+    parts.push(text.slice(from, i), <mark key={i}>{text.slice(i, i + q.length)}</mark>);
+    from = i + q.length;
+  }
+  parts.push(text.slice(from));
+  return <>{parts}</>;
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      class="link small"
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(text);
+          setCopied(true);
+          setTimeout(() => setCopied(false), 1500);
+        } catch {
+          /* clipboard not available: the text can still be selected */
+        }
+      }}
+    >
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
 }

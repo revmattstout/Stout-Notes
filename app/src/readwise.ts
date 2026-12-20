@@ -252,3 +252,37 @@ export async function autoSyncReadwise(lib: Library): Promise<void> {
     /* tried again at the next check; the Readwise tab shows errors when synced by hand */
   }
 }
+
+export interface FoundHighlight {
+  /** The highlighted passage, as plain text. */
+  text: string;
+  /** Your note on it, if any. */
+  note: string;
+  /** Where it is in the source and when, e.g. "Page 12 · Mar 3, 2024". */
+  meta: string;
+}
+
+/** Every highlight in a Readwise note, as plain text. */
+export function highlightsOf(body: string): FoundHighlight[] {
+  const at = body.indexOf(HIGHLIGHTS_HEADING);
+  if (at < 0) return [];
+  return body
+    .slice(at + HIGHLIGHTS_HEADING.length)
+    .split(/\n\s*---\s*\n/)
+    .map((block) => {
+      const lines = block.trim().split("\n");
+      const text = lines.filter((l) => /^>/.test(l)).map((l) => l.replace(/^>\s?/, "")).join("\n").trim();
+      const note = (lines.find((l) => l.startsWith("**Note:**")) ?? "").replace(/^\*\*Note:\*\*\s*/, "");
+      const metaLine = lines.find((l) => /^\*[^*].*\*/.test(l)) ?? "";
+      const meta = metaLine.replace(/\s*·\s*\[Open in Readwise\]\([^)]*\)/, "").replace(/^\*|\*$/g, "").replace(/^Highlight$/, "");
+      return { text, note, meta };
+    })
+    .filter((h) => h.text);
+}
+
+/** The highlights whose passage or note contains the search words. */
+export function matchingHighlights(body: string, q: string): FoundHighlight[] {
+  const needle = q.trim().toLowerCase();
+  if (!needle) return [];
+  return highlightsOf(body).filter((h) => `${h.text}\n${h.note}`.toLowerCase().includes(needle));
+}

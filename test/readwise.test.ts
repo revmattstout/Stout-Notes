@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ownNotes, renderBook, type RwBook } from "../app/src/readwise.js";
+import { highlightsOf, matchingHighlights, ownNotes, renderBook, type RwBook } from "../app/src/readwise.js";
 import { snippet } from "../app/src/views/ReadwiseView.js";
 
 const book: RwBook = {
@@ -43,5 +43,19 @@ describe("Readwise notes", () => {
   it("finds a snippet for search results", () => {
     const { body } = renderBook(book);
     expect(snippet(body, "divine")).toContain("divine reality");
+  });
+
+  it("lists each highlight that matches, not just the source", () => {
+    const { body } = renderBook({ ...book, highlights: [...book.highlights, { id: 5, text: "A second divine word", location: 40 }] });
+    expect(highlightsOf(body).map((h) => h.text)).toEqual([
+      "Christian brotherhood is not an ideal\nbut a divine reality.",
+      "Second thought",
+      "A second divine word",
+    ]);
+    const found = matchingHighlights(body, "Divine");
+    expect(found).toHaveLength(2);
+    expect(found[0].note).toBe("Use in Lent");
+    expect(found[0].meta).toContain("Page 5");
+    expect(matchingHighlights(body, "lent")).toHaveLength(1);
   });
 });
