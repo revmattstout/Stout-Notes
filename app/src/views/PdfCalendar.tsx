@@ -139,7 +139,7 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
     let cancelled = false;
     setError(undefined);
     (async () => {
-      const doc = await loadPdf(await lib.store.readBytes(cal.pdf));
+      const doc = await loadPdf(await lib.readBytes(cal.pdf));
       const found = await pageMonthsOf(doc);
       if (cancelled) return;
       setPdf(doc);
