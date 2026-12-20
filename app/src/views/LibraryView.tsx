@@ -59,8 +59,6 @@ export function LibraryView({ lib }: { lib: Library }) {
     }
   };
 
-  const series = currentSeriesName(lib, localIsoDate(comingSunday()));
-
   const [archiveOpen, setArchiveOpen] = useState(() => getPref("stout-notes:archive-open") !== "0");
   const showArchive = archiveOpen || !!q;
   const toggleArchive = () => {
@@ -77,16 +75,7 @@ export function LibraryView({ lib }: { lib: Library }) {
   return (
     <div class="page">
       <header class="topbar">
-        <div class="heading">
-          <h1 class="with-logo">
-            <img class="logo" src={seasonIcon()} alt="Stout Notes" width={40} height={40} />
-            Sermons
-          </h1>
-          <span class="season-tag" title={`This Sunday in the Christian year. Today is in ${seasonOf().name}, which sets the app's colors.`}>
-            {seasonLabel()}
-          </span>
-          {series && <span class="series-tag">{series}</span>}
-        </div>
+        <PageHeading lib={lib} title="Sermons" />
         <nav>
           <a href={href({ name: "log" })}>Sermon log</a>
           <a href={href({ name: "settings" })}>Settings</a>
@@ -195,7 +184,7 @@ export function ReferenceView({ lib }: { lib: Library }) {
   return (
     <div class="page">
       <header class="topbar">
-        <h1>Reference material</h1>
+        <PageHeading lib={lib} title="Reference material" />
         <nav>
           <a href={href({ name: "log" })}>Sermon log</a>
           <a href={href({ name: "settings" })}>Settings</a>
@@ -361,6 +350,23 @@ function SermonList({ docs }: { docs: Doc[] }) {
         </li>
       ))}
     </ul>
+  );
+}
+
+/** The page title with the season's logo, this Sunday's place in the Christian year, and the current preaching series. */
+export function PageHeading({ lib, title }: { lib: Library; title: string }) {
+  const series = currentSeriesName(lib, localIsoDate(comingSunday()));
+  return (
+    <div class="heading">
+      <h1 class="with-logo">
+        <img class="logo" src={seasonIcon()} alt="Stout Notes" width={40} height={40} />
+        {title}
+      </h1>
+      <span class="season-tag" title={`This Sunday in the Christian year. Today is in ${seasonOf().name}, which sets the app's colors.`}>
+        {seasonLabel()}
+      </span>
+      {series && <span class="series-tag">{series}</span>}
+    </div>
   );
 }
 

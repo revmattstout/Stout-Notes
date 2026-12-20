@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import { href, useLibrary } from "../App";
 import { formatDate, list, localIsoDate, str, type Doc, type Library } from "../library";
 import { comingSunday, liturgicalDay, liturgicalDays, localDate, type LiturgicalDay } from "../season";
-import { StatusLine, Tabs } from "./LibraryView";
+import { StatusLine, Tabs, PageHeading } from "./LibraryView";
 
 interface Hit {
   doc: Doc;
@@ -43,7 +43,7 @@ export function HistoryView({ lib }: { lib: Library }) {
   return (
     <div class="page">
       <header class="topbar">
-        <h1>History</h1>
+        <PageHeading lib={lib} title="History" />
         <nav>
           <a href={href({ name: "log" })}>Sermon log</a>
           <a href={href({ name: "settings" })}>Settings</a>

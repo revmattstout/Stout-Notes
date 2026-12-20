@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { go, href, useLibrary } from "../App";
 import { docDate, formatDate, list, occasionKind, str, type Doc, type Library, type OccasionKind } from "../library";
-import { StatusLine, Tabs } from "./LibraryView";
+import { StatusLine, Tabs, PageHeading } from "./LibraryView";
 
 type Filter = OccasionKind | "all";
 
@@ -41,7 +41,7 @@ export function OccasionsView({ lib }: { lib: Library }) {
   return (
     <div class="page">
       <header class="topbar">
-        <h1>Weddings &amp; funerals</h1>
+        <PageHeading lib={lib} title="Weddings & funerals" />
         <nav>
           <a href={href({ name: "log" })}>Sermon log</a>
           <a href={href({ name: "settings" })}>Settings</a>
