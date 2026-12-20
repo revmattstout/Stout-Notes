@@ -1,6 +1,7 @@
 import { useMemo, useState } from "preact/hooks";
 import { comingSunday, seasonIcon, seasonLabel, seasonOf } from "../season";
 import { currentSeriesName } from "../planning";
+import { quoteOfTheDay } from "../dailyQuote";
 import { go, href, useLibrary } from "../App";
 import { docDate, formatDate, list, localIsoDate, str, type Doc, type Library } from "../library";
 import { getPref, setPref } from "../prefs";
@@ -60,6 +61,14 @@ export function LibraryView({ lib }: { lib: Library }) {
 
   const series = currentSeriesName(lib, localIsoDate(comingSunday()));
 
+  const [archiveOpen, setArchiveOpen] = useState(() => getPref("stout-notes:archive-open") !== "0");
+  const showArchive = archiveOpen || !!q;
+  const toggleArchive = () => {
+    setArchiveOpen(!showArchive);
+    setPref("stout-notes:archive-open", showArchive ? "0" : "1");
+    if (q) setQuery("");
+  };
+
   const setGroup = (g: GroupBy) => {
     setGroupBy(g);
     setPref("stout-notes:group", g);
@@ -105,25 +114,37 @@ export function LibraryView({ lib }: { lib: Library }) {
 
       <section>
         <div class="section-head">
-          <h2>Archive</h2>
-          <div class="segmented" role="group" aria-label="Group archive by">
-            {(["year", "book", "series"] as GroupBy[]).map((g) => (
-              <button key={g} class={groupBy === g ? "on" : ""} onClick={() => setGroup(g)}>
-                By {g}
-              </button>
-            ))}
-          </div>
+          <h2>
+            <button class="section-toggle" aria-expanded={showArchive} onClick={() => toggleArchive()}>
+              <span class="caret">{showArchive ? "▾" : "▸"}</span> Archive <span class="count">{archive.length}</span>
+            </button>
+          </h2>
+          {showArchive && (
+            <div class="segmented" role="group" aria-label="Group archive by">
+              {(["year", "book", "series"] as GroupBy[]).map((g) => (
+                <button key={g} class={groupBy === g ? "on" : ""} onClick={() => setGroup(g)}>
+                  By {g}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
-        {groups.map(([label, docs]) => (
-          <details key={label} open={!!q || groups.length <= 3}>
-            <summary>
-              {label} <span class="count">{docs.length}</span>
-            </summary>
-            <SermonList docs={docs} />
-          </details>
-        ))}
-        {!archive.length && <p class="muted">{q ? "No sermons match." : "No archived sermons yet."}</p>}
+        {showArchive && (
+          <>
+            {groups.map(([label, docs]) => (
+              <details key={label} open={!!q || groups.length <= 3}>
+                <summary>
+                  {label} <span class="count">{docs.length}</span>
+                </summary>
+                <SermonList docs={docs} />
+              </details>
+            ))}
+            {!archive.length && <p class="muted">{q ? "No sermons match." : "No archived sermons yet."}</p>}
+          </>
+        )}
       </section>
+
+      {!q && <DailyQuoteCard lib={lib} />}
     </div>
   );
 }
@@ -301,4 +322,41 @@ export function StatusLine({ lib }: { lib: Library }) {
     );
   if (s.kind === "error") return <p class="status error">{s.message}</p>;
   return where ? <p class="status">{where}</p> : null;
+}
+
+/** A quote a day from Readwise about faith or preaching, under the archive. */
+function DailyQuoteCard({ lib }: { lib: Library }) {
+  const quote = useMemo(() => quoteOfTheDay(lib.readwise()), [lib.docs.size, lib.status.kind, localIsoDate(new Date())]);
+  const [copied, setCopied] = useState(false);
+  if (!quote) return null;
+  const by = [str(quote.doc.data.author), str(quote.doc.data.title)].filter(Boolean);
+  return (
+    <section class="daily-quote">
+      <h2>Quote for today</h2>
+      <figure>
+        <blockquote>{quote.text}</blockquote>
+        <figcaption>
+          — {by.join(", ")}
+          {quote.meta ? <span class="muted"> · {quote.meta.split(" · ")[0]}</span> : null}
+        </figcaption>
+      </figure>
+      <div class="row">
+        <a href={href({ name: "edit", path: quote.doc.path })}>Open in Readwise notes</a>
+        <button
+          class="link"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(`${quote.text}\n— ${by.join(", ")}`);
+              setCopied(true);
+              setTimeout(() => setCopied(false), 1500);
+            } catch {
+              /* select the text instead */
+            }
+          }}
+        >
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+    </section>
+  );
 }

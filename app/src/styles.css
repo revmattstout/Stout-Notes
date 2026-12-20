@@ -298,3 +298,11 @@ body.has-popout .sheet { padding-left: clamp(16px, 4vw, 56px); padding-right: cl
 .found-highlights mark { background: var(--accent-soft); color: inherit; padding: 0 1px; border-radius: 2px; }
 .found-note { margin: 6px 0 0 15px; font-size: 0.92rem; }
 .found-meta { display: flex; gap: 12px; align-items: center; margin: 6px 0 0 15px; }
+.section-toggle { min-height: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; display: inline-flex; align-items: baseline; gap: 6px; cursor: pointer; }
+.section-toggle .caret { font-size: 0.8em; color: var(--muted); width: 1em; }
+.section-toggle .count { font-size: 0.75em; color: var(--muted); font-weight: 500; }
+.daily-quote { margin-top: 28px; }
+.daily-quote figure { margin: 0; padding: 18px 22px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 var(--radius) var(--radius) 0; }
+.daily-quote blockquote { margin: 0; font-size: 1.1rem; line-height: 1.5; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+.daily-quote figcaption { margin-top: 10px; font-size: 0.92rem; }
+.daily-quote .row { display: flex; gap: 16px; align-items: center; margin-top: 8px; font-size: 0.9rem; }
