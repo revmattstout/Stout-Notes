@@ -14,4 +14,4 @@ export const APP_NAME = "Stout Notes";
  * An app key is public by design: Dropbox's sign-in (PKCE) needs no secret, and each person
  * still only reaches their own Dropbox's Apps folder.
  */
-export const BUILT_IN_DROPBOX_APP_KEY: string = import.meta.env.VITE_DROPBOX_APP_KEY ?? "";
+export const BUILT_IN_DROPBOX_APP_KEY: string = import.meta.env.VITE_DROPBOX_APP_KEY || "qjkr6znleql6dds";
