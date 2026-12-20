@@ -71,7 +71,8 @@ Every push to `main` publishes two copies of the same app:
 
 People choose where their sermons are kept: Dropbox, Google Drive or OneDrive. Google
 Drive and OneDrive need a small sign-in helper; `helper/README.md` explains the one-time
-setup. iCloud Drive can't be offered, because Apple doesn't let websites use it.
+setup. The same helper keeps accounts (email and password) for the shared copy, so a
+person's password opens their sermons on any browser. iCloud Drive can't be offered, because Apple doesn't let websites use it.
 
 Newcomers sign in through the Stout Notes Dropbox app (its key is built into
 `app/src/edition.ts`; the repository variable `DROPBOX_APP_KEY` overrides it), so they

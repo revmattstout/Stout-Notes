@@ -140,7 +140,24 @@ function loadAuth(k: CloudKind): Auth | undefined {
 }
 
 function saveAuth(k: CloudKind, a: Auth) {
+  const before = loadAuth(k)?.refreshToken;
   setPref(authKey(k), JSON.stringify(a));
+  // Microsoft swaps in a new refresh token now and then: let the account keep its copy current.
+  if (before !== a.refreshToken) dispatchEvent(new Event(CREDENTIALS_CHANGED));
+}
+
+/** Fired when a lasting sign-in changes, so an account can save the new one. */
+export const CREDENTIALS_CHANGED = "stout-notes:credentials-changed";
+
+/** What another browser needs to use this connection: the long-lived refresh token. */
+export function cloudCredentials(k: CloudKind): { refreshToken: string } | undefined {
+  const a = loadAuth(k);
+  return a ? { refreshToken: a.refreshToken } : undefined;
+}
+
+/** Signs this browser in with a refresh token from an account; the first request fetches an access token. */
+export function signInWithCloudCredentials(k: CloudKind, c: { refreshToken: string }) {
+  setPref(authKey(k), JSON.stringify({ accessToken: "", refreshToken: c.refreshToken, expiresAt: 0 }));
 }
 
 export function isConnected(k: CloudKind): boolean {
