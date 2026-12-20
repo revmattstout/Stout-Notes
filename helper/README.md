@@ -1,4 +1,4 @@
-# Sign-in helper for Google Drive and OneDrive
+# Sign-in helper: Google Drive, OneDrive and accounts
 
 Google and Microsoft only let a website stay signed in for good when a secret goes along
 with each sign-in request, and a secret can't be kept inside a public web page. `worker.js`
@@ -15,6 +15,15 @@ simply doesn't offer Google Drive or OneDrive.
    `stout-notes-signin`, and press **Deploy**.
 3. Press **Edit code**, replace everything with the contents of `worker.js`, and press **Deploy**.
 4. Note the address, like `https://stout-notes-signin.<your-name>.workers.dev`.
+5. For accounts: **Storage & Databases → Workers KV → Create**, name it `stout-notes-accounts`.
+   Then open the worker → **Settings → Bindings → Add → KV namespace**, variable name
+   `ACCOUNTS`, pick `stout-notes-accounts`, and **Deploy**.
+
+The helper also keeps accounts for the shared copy (`app/src/account.ts`): for each email, a
+fingerprint of a key made from the person's password, and their cloud sign-in locked in their
+own browser with a second key from that password. The helper never sees a password and can't
+unlock anyone's sign-in. A forgotten password can't be reset; the sermons stay safe in the
+person's own cloud service, and they can sign up again with another email.
 
 ## 2. Google
 

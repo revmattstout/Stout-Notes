@@ -9,6 +9,7 @@ import { lockVault, passwordProblem, VAULT_FILE } from "../vault";
 import type { Library } from "../library";
 import { getPref, setPref } from "../prefs";
 import { BLANK, BUILT_IN_DROPBOX_APP_KEY } from "../edition";
+import { accountEmail, accountsAvailable, changePassword, passwordProblem as accountPasswordProblem } from "../account";
 
 const APP_KEY = "stout-notes:dropbox-app-key";
 
@@ -27,6 +28,18 @@ export function SettingsView({ lib, onStoreChanged }: { lib: Library; onStoreCha
         </a>
         <h1>Settings</h1>
       </header>
+
+      {BLANK && accountsAvailable() && (
+        <section>
+          <h2>Your account</h2>
+          {accountEmail() ? <AccountSettings email={accountEmail()!} /> : (
+            <>
+              <p>Create an account, and your email and password open your sermons on any device.</p>
+              <a class="button primary" href="#/account">Create an account</a>
+            </>
+          )}
+        </section>
+      )}
 
       <section>
         <h2>Where your sermons are kept</h2>
@@ -69,7 +82,7 @@ export function SettingsView({ lib, onStoreChanged }: { lib: Library; onStoreCha
         </section>
       )}
 
-      {connected && (
+      {connected && !accountEmail() && (
         <section>
           <h2>This browser</h2>
           <p>Signs this browser out of {serviceName(kind)} and Readwise and removes the copy of your sermons kept here for offline use. Your sermons stay safe in {serviceName(kind)}.</p>
@@ -184,6 +197,73 @@ function ConnectDropbox({
         </li>
       </ol>
       {error && <p class="status error">{error}</p>}
+    </>
+  );
+}
+
+/** Signed in: who, change password, sign out. */
+function AccountSettings({ email }: { email: string }) {
+  const [open, setOpen] = useState(false);
+  const [old, setOld] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string }>();
+
+  const change = async () => {
+    const bad = accountPasswordProblem(next) || (next !== again ? "The two new passwords don't match." : "");
+    if (bad) return setMsg({ ok: false, text: bad });
+    setBusy(true);
+    setMsg(undefined);
+    try {
+      await changePassword(old, next);
+      setMsg({ ok: true, text: "Password changed. Use the new one from now on, on every device." });
+      setOld("");
+      setNext("");
+      setAgain("");
+      setOpen(false);
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <p>Signed in as <b>{email}</b>. Your password opens your sermons on any device.</p>
+      {!open && <button onClick={() => setOpen(true)}>Change password</button>}{" "}
+      <button
+        class="danger-quiet bordered"
+        onClick={() => {
+          if (confirm("Sign out on this device? Your sermons stay safe, and your email and password bring them back.")) void lockBrowser();
+        }}
+      >
+        Sign out
+      </button>
+      {open && (
+        <div class="field-grid flat">
+          <label>
+            Current password
+            <input type="password" autocomplete="current-password" value={old} onInput={(e) => setOld((e.target as HTMLInputElement).value)} />
+          </label>
+          <label>
+            New password
+            <input type="password" autocomplete="new-password" value={next} onInput={(e) => setNext((e.target as HTMLInputElement).value)} />
+          </label>
+          <label>
+            Type it again
+            <input type="password" autocomplete="new-password" value={again} onInput={(e) => setAgain((e.target as HTMLInputElement).value)} />
+          </label>
+          <div>
+            <button class="primary" disabled={busy || !old || !next} onClick={() => void change()}>
+              {busy ? "Changing…" : "Change password"}
+            </button>{" "}
+            <button onClick={() => setOpen(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+      {msg && <p class={msg.ok ? "status" : "status error"}>{msg.text}</p>}
     </>
   );
 }
