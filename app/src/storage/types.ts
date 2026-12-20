@@ -15,7 +15,7 @@ export interface WriteResult {
 }
 
 export interface LibraryStore {
-  readonly kind: "demo" | "dropbox";
+  readonly kind: "demo" | "dropbox" | "gdrive" | "onedrive";
   /** Every Markdown file in the library. */
   list(): Promise<FileMeta[]>;
   read(path: string): Promise<{ text: string; rev: string }>;

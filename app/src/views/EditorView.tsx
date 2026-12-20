@@ -1,4 +1,5 @@
 import type { ComponentChildren } from "preact";
+import { trashName } from "../storage/connection";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { Editor } from "@tiptap/core";
 import StarterKit from "@tiptap/starter-kit";
@@ -143,7 +144,7 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
   const remove = async () => {
     const d = docRef.current ?? doc;
     const what = isRef ? "note" : "sermon";
-    if (!confirm(`Delete the ${what} "${str(d.data.title)}"?\n\nIf you change your mind, you can restore it from Deleted files on dropbox.com.`)) return;
+    if (!confirm(`Delete the ${what} "${str(d.data.title)}"?\n\nIf you change your mind, you can restore it from ${trashName(lib.store.kind)}.`)) return;
     // Drop any pending autosave, so leaving the page can't write the file back.
     window.clearTimeout(timer.current);
     timer.current = undefined;

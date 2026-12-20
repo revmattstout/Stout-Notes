@@ -191,7 +191,7 @@ function TokenSetup({ onSaved }: { onSaved: (token: string) => void }) {
         </button>
       </div>
       {error && <p class="status error">{error}</p>}
-      <p class="small muted">The token stays on this device. Your highlights are saved as notes in your Stout Notes Dropbox folder, so your other devices see them too.</p>
+      <p class="small muted">The token stays on this device. Your highlights are saved as notes in your Stout Notes cloud folder, so your other devices see them too.</p>
     </div>
   );
 }

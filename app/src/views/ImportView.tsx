@@ -98,8 +98,8 @@ export function ImportView({ lib }: { lib: Library }) {
         <>
           {lib.store.kind === "demo" && (
             <div class="banner">
-              Dropbox isn't connected, so this would import into the sample library in this browser only (without attachments).
-              Connect Dropbox in <a href="#/settings">Settings</a> first for the real import.
+              No cloud service is connected, so this would import into the sample library in this browser only (without attachments).
+              Connect Dropbox, Google Drive or OneDrive in <a href="#/settings">Settings</a> first for the real import.
             </div>
           )}
           <ol class="steps">
