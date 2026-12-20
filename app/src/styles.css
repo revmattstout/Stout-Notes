@@ -70,6 +70,8 @@ section h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06
 .calendar-page p.calendar-hint { padding: 4px 12px 0; font-size: 0.8rem; }
 .sermons.current li { display: flex; align-items: stretch; }
 .sermons.current li > a { flex: 1; min-width: 0; }
+.series-group + .series-group { margin-top: 10px; }
+.series-group h3 { margin: 0 0 6px; font-size: 1.05rem; }
 .reorder { display: flex; align-items: center; gap: 4px; padding: 0 10px; }
 .reorder button { min-width: 40px; min-height: 40px; font-size: 1.1rem; }
 button.danger-quiet { background: transparent; border-color: transparent; color: #a23b2a; }

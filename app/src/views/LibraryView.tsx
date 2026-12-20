@@ -108,7 +108,7 @@ export function LibraryView({ lib }: { lib: Library }) {
       {current.length > 0 && (
         <section>
           <h2>Current series</h2>
-          <CurrentList lib={lib} docs={current} canReorder={!q} />
+          <CurrentList lib={lib} docs={current} searching={!!q} />
         </section>
       )}
 
@@ -256,41 +256,81 @@ function rank(book: string): number {
   return i < 0 ? 999 : i;
 }
 
-/** The current series, with arrows to put the sermons in the order they'll be preached. */
-function CurrentList({ lib, docs, canReorder }: { lib: Library; docs: Doc[]; canReorder: boolean }) {
+/** Current-series sermons grouped by series, in the order they'll be preached; series without a name come last. */
+export function groupCurrent(docs: Doc[]): [string, Doc[]][] {
+  const groups = new Map<string, Doc[]>();
+  for (const d of docs) {
+    const s = str(d.data.series);
+    groups.set(s, [...(groups.get(s) ?? []), d]);
+  }
+  const named = [...groups.entries()].filter(([s]) => s);
+  const unnamed = groups.get("");
+  return unnamed ? [...named, ["", unnamed]] : named;
+}
+
+const CLOSED_PREF = "stout-notes:current-closed";
+
+/** The current series, grouped by series (each one folds), with arrows to put the sermons in the order they'll be preached. */
+function CurrentList({ lib, docs, searching }: { lib: Library; docs: Doc[]; searching: boolean }) {
   const [busy, setBusy] = useState(false);
+  const [closed, setClosed] = useState<string[]>(() => {
+    try {
+      return JSON.parse(getPref(CLOSED_PREF) || "[]") as string[];
+    } catch {
+      return [];
+    }
+  });
+  const toggle = (series: string) => {
+    const next = closed.includes(series) ? closed.filter((s) => s !== series) : [...closed, series];
+    setClosed(next);
+    setPref(CLOSED_PREF, JSON.stringify(next));
+  };
   const move = async (d: Doc, delta: -1 | 1) => {
     setBusy(true);
     try {
-      await lib.reorderCurrent(d, delta);
+      await lib.reorderCurrent(d, delta, true);
     } finally {
       setBusy(false);
     }
   };
   return (
-    <ul class="sermons current">
-      {docs.map((d, i) => (
-        <li key={d.path}>
-          <a href={href({ name: "edit", path: d.path })}>
-            <span class="title">{str(d.data.title)}</span>
-            <span class="meta">
-              {[str(d.data.scripture), str(d.data.series)].filter(Boolean).join(" · ")}
-            </span>
-            {str(d.data.planned) && <span class="planned-tag">Planned for {formatDate(str(d.data.planned))}</span>}
-          </a>
-          {canReorder && docs.length > 1 && (
-            <span class="reorder">
-              <button aria-label={`Move ${str(d.data.title)} up`} disabled={busy || i === 0} onClick={() => void move(d, -1)}>
-                ↑
+    <>
+      {groupCurrent(docs).map(([series, list]) => {
+        const open = searching || !closed.includes(series);
+        return (
+          <div class="series-group" key={series}>
+            <h3>
+              <button class="section-toggle" aria-expanded={open} onClick={() => toggle(series)}>
+                <span class="caret">{open ? "▾" : "▸"}</span> {series || "No series"} <span class="count">{list.length}</span>
               </button>
-              <button aria-label={`Move ${str(d.data.title)} down`} disabled={busy || i === docs.length - 1} onClick={() => void move(d, 1)}>
-                ↓
-              </button>
-            </span>
-          )}
-        </li>
-      ))}
-    </ul>
+            </h3>
+            {open && (
+              <ul class="sermons current">
+                {list.map((d, i) => (
+                  <li key={d.path}>
+                    <a href={href({ name: "edit", path: d.path })}>
+                      <span class="title">{str(d.data.title)}</span>
+                      {str(d.data.scripture) && <span class="meta">{str(d.data.scripture)}</span>}
+                      {str(d.data.planned) && <span class="planned-tag">Planned for {formatDate(str(d.data.planned))}</span>}
+                    </a>
+                    {!searching && list.length > 1 && (
+                      <span class="reorder">
+                        <button aria-label={`Move ${str(d.data.title)} up`} disabled={busy || i === 0} onClick={() => void move(d, -1)}>
+                          ↑
+                        </button>
+                        <button aria-label={`Move ${str(d.data.title)} down`} disabled={busy || i === list.length - 1} onClick={() => void move(d, 1)}>
+                          ↓
+                        </button>
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      })}
+    </>
   );
 }
 
