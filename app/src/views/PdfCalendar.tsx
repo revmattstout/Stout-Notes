@@ -49,6 +49,26 @@ export function monthOfText(text: string): string | undefined {
   return m ? `${m[2]}-${String(MONTHS.indexOf(m[1].toLowerCase()) + 1).padStart(2, "0")}` : undefined;
 }
 
+/** The year a calendar covers: the year most of its pages name, else one in the file name, else `fallback`. */
+export function calendarYear(pageMonths: (string | undefined)[], fileName: string, fallback: number): number {
+  const counts = new Map<number, number>();
+  for (const k of pageMonths) if (k) counts.set(Number(k.slice(0, 4)), (counts.get(Number(k.slice(0, 4))) ?? 0) + 1);
+  const best = [...counts.entries()].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0];
+  if (best) return best[0];
+  const m = /\b(20\d\d)\b/.exec(fileName);
+  return m ? Number(m[1]) : fallback;
+}
+
+/** The month each page of a PDF names, e.g. ["2027-01", "2027-02", …]. */
+async function pageMonthsOf(doc: PdfDoc): Promise<(string | undefined)[]> {
+  const found: (string | undefined)[] = [];
+  for (let i = 1; i <= doc.numPages; i++) {
+    const content = await (await doc.getPage(i)).getTextContent();
+    found.push(monthOfText(content.items.map((it) => ("str" in it ? it.str : "")).join(" ")));
+  }
+  return found;
+}
+
 type PdfDoc = import("pdfjs-dist").PDFDocumentProxy;
 type PdfJs = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
 let pdfjsLib: PdfJs | undefined;
@@ -85,6 +105,16 @@ async function loadPdf(bytes: Uint8Array): Promise<PdfDoc> {
   return pdfjs.getDocument({ data: bytes }).promise;
 }
 
+/** Whether a file is already in the library (attachments aren't in the note list). */
+async function exists(lib: Library, path: string): Promise<boolean> {
+  try {
+    await lib.store.readBytes(path);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
   const cal = findCalendar(docs);
   const [pdf, setPdf] = useState<PdfDoc>();
@@ -93,7 +123,9 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
   const [error, setError] = useState<string>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const textBox = useRef<HTMLDivElement>(null);
-  const [copied, setCopied] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  // A new calendar PDF chosen to upload, waiting for its year to be confirmed.
+  const [upload, setUpload] = useState<{ bytes: Uint8Array; year: string; busy?: boolean; error?: string }>();
   const box = useRef<HTMLDivElement>(null);
   const touchX = useRef<number | undefined>(undefined);
   // 1 = the whole page fits; more than 1 = zoomed in, panned by scrolling the page box.
@@ -108,11 +140,7 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
     setError(undefined);
     (async () => {
       const doc = await loadPdf(await lib.store.readBytes(cal.pdf));
-      const found: (string | undefined)[] = [];
-      for (let i = 1; i <= doc.numPages; i++) {
-        const content = await (await doc.getPage(i)).getTextContent();
-        found.push(monthOfText(content.items.map((it) => ("str" in it ? it.str : "")).join(" ")));
-      }
+      const found = await pageMonthsOf(doc);
       if (cancelled) return;
       setPdf(doc);
       setMonths(found);
@@ -206,20 +234,33 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
     tap.current = { ...t, x: e.clientX, y: e.clientY, t: now };
   };
   const label = months[page - 1];
-  const copyPage = async () => {
-    if (!pdf) return;
-    const content = await (await pdf.getPage(page)).getTextContent();
-    const text = content.items
-      .map((it) => ("str" in it ? it.str + (it.hasEOL ? "\n" : "") : ""))
-      .join("")
-      .replace(/[ \t]+\n/g, "\n")
-      .trim();
+  const choose = async (file: File | undefined) => {
+    if (!file) return;
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let months: (string | undefined)[] = [];
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      // PDF.js may take over the buffer it reads, so give it a copy.
+      months = await pageMonthsOf(await loadPdf(bytes.slice()));
     } catch {
-      /* select the words on the page instead */
+      setUpload({ bytes, year: "", error: "That file doesn't look like a PDF." });
+      return;
+    }
+    setUpload({ bytes, year: String(calendarYear(months, file.name, (cal?.year ?? new Date().getFullYear()) + 1)) });
+  };
+  const addCalendar = async () => {
+    if (!upload || !/^\d{4}$/.test(upload.year)) return;
+    setUpload({ ...upload, busy: true, error: undefined });
+    try {
+      const title = `Lectionary Calendar ${upload.year}`;
+      const taken = new Set(lib.reference().map((d) => d.path));
+      let name = `${title}.pdf`;
+      for (let n = 2; taken.has(`Reference/attachments/${name}`) || (await exists(lib, `Reference/attachments/${name}`)); n++) name = `${title} (${n}).pdf`;
+      await lib.store.add(`Reference/attachments/${name}`, upload.bytes);
+      const note = await lib.createReference(title);
+      await lib.save({ ...note, body: `[${name}](${encodeURI(`attachments/${name}`)})\n` });
+      setUpload(undefined);
+    } catch (e) {
+      setUpload({ ...upload, busy: false, error: e instanceof Error ? e.message : String(e) });
     }
   };
 
@@ -251,12 +292,47 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
                 </button>
               )}
             </span>
-            <button class="link copy-page" onClick={() => void copyPage()}>
-              {copied ? "Copied" : "Copy page text"}
-            </button>
           </span>
         )}
+        <button class="link upload-calendar" onClick={() => fileInput.current?.click()}>
+          Upload new calendar
+        </button>
+        <input
+          ref={fileInput}
+          type="file"
+          accept="application/pdf,.pdf"
+          hidden
+          onChange={(e) => {
+            const input = e.target as HTMLInputElement;
+            void choose(input.files?.[0]);
+            input.value = "";
+          }}
+        />
       </div>
+      {upload && (
+        <div class="calendar-upload">
+          {upload.year || !upload.error ? (
+            <>
+              <label>
+                Which year is this calendar for?
+                <input
+                  type="number"
+                  inputMode="numeric"
+                  value={upload.year}
+                  onInput={(e) => setUpload({ ...upload, year: (e.target as HTMLInputElement).value })}
+                />
+              </label>
+              <button class="primary" disabled={upload.busy || !/^\d{4}$/.test(upload.year)} onClick={() => void addCalendar()}>
+                {upload.busy ? "Adding…" : "Add calendar"}
+              </button>
+            </>
+          ) : null}
+          <button class="link" disabled={upload.busy} onClick={() => setUpload(undefined)}>
+            Cancel
+          </button>
+          {upload.error && <p class="error">{upload.error}</p>}
+        </div>
+      )}
       <div
         class={zoom > 1 ? "calendar-page zoomed" : "calendar-page"}
         ref={box}
