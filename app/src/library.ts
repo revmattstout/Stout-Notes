@@ -179,10 +179,12 @@ export class Library {
   }
 
   /** Moves one current-series sermon up or down, numbering the whole list so the order sticks on every device. */
-  async reorderCurrent(doc: Doc, delta: -1 | 1): Promise<void> {
+  /** Swap a current-series sermon with the next one up or down (with sameSeries, the next one in its own series). */
+  async reorderCurrent(doc: Doc, delta: -1 | 1, sameSeries = false): Promise<void> {
     const list = this.currentSeries();
     const i = list.findIndex((d) => d.path === doc.path);
-    const j = i + delta;
+    let j = i + delta;
+    if (sameSeries) while (j >= 0 && j < list.length && str(list[j].data.series) !== str(doc.data.series)) j += delta;
     if (i < 0 || j < 0 || j >= list.length) return;
     [list[i], list[j]] = [list[j], list[i]];
     for (const [n, d] of list.entries()) {
