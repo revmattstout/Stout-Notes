@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { href, useLibrary } from "../App";
 import { list, str, type Doc, type Library } from "../library";
 import { autoSyncReadwise, checkToken, lastReadwiseSync, matchingHighlights, readwiseToken, runReadwiseSync, setReadwiseToken } from "../readwise";
-import { StatusLine, Tabs } from "./LibraryView";
+import { StatusLine, Tabs, PageHeading } from "./LibraryView";
 
 /** Highlights from Readwise: one note per book or article, searchable. */
 export function ReadwiseView({ lib }: { lib: Library }) {
@@ -52,7 +52,7 @@ export function ReadwiseView({ lib }: { lib: Library }) {
   return (
     <div class="page">
       <header class="topbar">
-        <h1>Readwise</h1>
+        <PageHeading lib={lib} title="Readwise" />
         <nav>
           <a href={href({ name: "log" })}>Sermon log</a>
           <a href={href({ name: "settings" })}>Settings</a>
