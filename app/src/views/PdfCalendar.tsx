@@ -48,6 +48,8 @@ export function monthOfText(text: string): string | undefined {
 }
 
 type PdfDoc = import("pdfjs-dist").PDFDocumentProxy;
+type PdfJs = typeof import("pdfjs-dist/legacy/build/pdf.mjs");
+let pdfjsLib: PdfJs | undefined;
 
 /**
  * Safari (macOS and iPadOS up to at least 18) can't loop over a ReadableStream
@@ -75,7 +77,7 @@ export function patchReadableStream(proto: object | undefined = globalThis.Reada
 
 async function loadPdf(bytes: Uint8Array): Promise<PdfDoc> {
   patchReadableStream();
-  const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const pdfjs = (pdfjsLib = await import("pdfjs-dist/legacy/build/pdf.mjs"));
   const worker = await import("pdfjs-dist/legacy/build/pdf.worker.min.mjs?url");
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
   return pdfjs.getDocument({ data: bytes }).promise;
@@ -88,6 +90,8 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
   const [page, setPage] = useState(1);
   const [error, setError] = useState<string>();
   const canvas = useRef<HTMLCanvasElement>(null);
+  const textBox = useRef<HTMLDivElement>(null);
+  const [copied, setCopied] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const touchX = useRef<number | undefined>(undefined);
 
@@ -128,6 +132,15 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
       c.style.height = `${viewport.height / ratio}px`;
       task?.cancel();
       task = p.render({ canvas: c, viewport });
+      // An invisible layer of the page's words over the picture, so they can be selected and copied.
+      const layer = textBox.current;
+      if (layer && pdfjsLib) {
+        layer.replaceChildren();
+        const cssScale = width / base.width;
+        layer.style.setProperty("--total-scale-factor", String(cssScale));
+        const text = new pdfjsLib.TextLayer({ textContentSource: await p.getTextContent(), container: layer, viewport: p.getViewport({ scale: cssScale }) });
+        await text.render().catch(() => undefined);
+      }
       await task.promise.catch(() => undefined);
     };
     void draw();
@@ -143,6 +156,22 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
   const total = pdf?.numPages ?? 0;
   const go = (d: number) => setPage((p) => Math.min(Math.max(1, p + d), total || 1));
   const label = months[page - 1];
+  const copyPage = async () => {
+    if (!pdf) return;
+    const content = await (await pdf.getPage(page)).getTextContent();
+    const text = content.items
+      .map((it) => ("str" in it ? it.str + (it.hasEOL ? "\n" : "") : ""))
+      .join("")
+      .replace(/[ \t]+\n/g, "\n")
+      .trim();
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1500);
+    } catch {
+      /* select the words on the page instead */
+    }
+  };
 
   return (
     <section class="calendar">
@@ -159,6 +188,9 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
             <button onClick={() => go(1)} disabled={page >= total} aria-label="Next page">
               ›
             </button>
+            <button class="link copy-page" onClick={() => void copyPage()}>
+              {copied ? "Copied" : "Copy page text"}
+            </button>
           </span>
         )}
       </div>
@@ -169,12 +201,17 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
         onTouchEnd={(e) => {
           const start = touchX.current;
           if (start === undefined) return;
+          // Dragging to select words isn't a page turn.
+          if (!(window.getSelection()?.isCollapsed ?? true)) return;
           const dx = e.changedTouches[0].clientX - start;
           if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
         }}
       >
         {error ? <p class="muted">The calendar could not be opened: {error}</p> : !pdf ? <p class="muted">Loading calendar…</p> : null}
-        <canvas ref={canvas} hidden={!pdf || !!error} />
+        <div class="calendar-sheet" hidden={!pdf || !!error}>
+          <canvas ref={canvas} />
+          <div class="textLayer" ref={textBox} />
+        </div>
       </div>
     </section>
   );
