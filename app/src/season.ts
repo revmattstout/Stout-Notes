@@ -12,14 +12,16 @@ export interface Season {
   accent: string;
   /** A pale tint of the accent for highlights. */
   soft: string;
+  /** A soft, near-neutral background for the header band that sits well with the accent. */
+  header: string;
 }
 
-const COLORS: Record<Season["color"], { accent: string; soft: string }> = {
-  purple: { accent: "#5b2a86", soft: "#efe7f6" },
-  white: { accent: "#9a7414", soft: "#f7f0dc" },
-  green: { accent: "#256b3a", soft: "#e4f1e7" },
-  red: { accent: "#b1221c", soft: "#f9e3e1" },
-  black: { accent: "#222222", soft: "#ececec" },
+const COLORS: Record<Season["color"], { accent: string; soft: string; header: string }> = {
+  purple: { accent: "#5b2a86", soft: "#efe7f6", header: "#f1f2f4" },
+  white: { accent: "#9a7414", soft: "#f7f0dc", header: "#f6f3ec" },
+  green: { accent: "#256b3a", soft: "#e4f1e7", header: "#eef2ef" },
+  red: { accent: "#b1221c", soft: "#f9e3e1", header: "#f5efee" },
+  black: { accent: "#222222", soft: "#ececec", header: "#f1f1f1" },
 };
 
 const DAY = 86_400_000;
@@ -95,6 +97,7 @@ export function applySeason(date: Date = new Date()): Season {
   const root = document.documentElement.style;
   root.setProperty("--accent", s.accent);
   root.setProperty("--accent-soft", s.soft);
+  root.setProperty("--header-bg", s.header);
   document.documentElement.dataset.season = s.color;
   return s;
 }
