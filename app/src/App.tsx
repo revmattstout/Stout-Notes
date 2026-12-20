@@ -118,10 +118,14 @@ export function App() {
     // Pick up changes made on other devices when coming back to the app.
     const onVisible = () => document.visibilityState === "visible" && void refresh();
     document.addEventListener("visibilitychange", onVisible);
+    // Back online after a spell without internet: upload what was saved meanwhile and fetch what changed.
+    const onOnline = () => void refresh();
+    addEventListener("online", onOnline);
     // Readwise syncs once a day; check hourly in case the app stays open.
     const hourly = window.setInterval(() => void autoSyncReadwise(lib), 60 * 60 * 1000);
     return () => {
       document.removeEventListener("visibilitychange", onVisible);
+      removeEventListener("online", onOnline);
       window.clearInterval(hourly);
     };
   }, [lib, ready]);

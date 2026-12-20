@@ -6,6 +6,7 @@ import { readFrontMatter, writeFrontMatter, type FrontMatter } from "../../src/f
 import { isSessionOnly } from "./prefs";
 import { dirname, linkTarget, relativePath, safeFileName } from "../../src/paths";
 import type { LibraryStore } from "./storage/types";
+import { isNetworkError } from "./offline";
 
 export interface Doc {
   path: string;
@@ -14,7 +15,12 @@ export interface Doc {
   body: string;
 }
 
-export type Status = { kind: "idle" } | { kind: "loading"; done: number; total: number } | { kind: "error"; message: string };
+export type Status =
+  | { kind: "idle" }
+  | { kind: "loading"; done: number; total: number }
+  | { kind: "error"; message: string }
+  /** No internet: showing the copy kept on this device. */
+  | { kind: "offline" };
 
 // ------------------------------------------------------------- IndexedDB cache
 
@@ -69,6 +75,27 @@ async function cachePut(prefix: string, path: string, rev: string, text: string)
   });
 }
 
+async function cacheGet<T>(key: string): Promise<T | undefined> {
+  if (isSessionOnly()) return undefined;
+  const db = await openDb();
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(STORE).objectStore(STORE).get(key);
+    req.onsuccess = () => resolve(req.result as T | undefined);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function cacheSet(key: string, value: unknown) {
+  if (isSessionOnly()) return;
+  const db = await openDb();
+  return new Promise<void>((resolve, reject) => {
+    const tx = db.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
 async function cacheDelete(prefix: string, path: string) {
   const db = await openDb().catch(() => undefined);
   if (!db) return;
@@ -101,6 +128,53 @@ export class Library {
     for (const fn of this.listeners) fn();
   }
 
+  /** Sermons saved on this device while offline, waiting to go up to Dropbox: path → the rev it was based on. */
+  private pending = new Map<string, string>();
+  private pendingLoaded = false;
+  /** After an offline save goes up: the rev an open editor still holds → the rev Dropbox gave it. */
+  private uploaded = new Map<string, { from: string; to: string }>();
+
+  private async loadPending() {
+    if (this.pendingLoaded) return;
+    this.pendingLoaded = true;
+    const saved = await cacheGet<Record<string, string>>(`pending:${this.prefix}`).catch(() => undefined);
+    for (const [path, rev] of Object.entries(saved ?? {})) this.pending.set(path, rev);
+  }
+
+  private async storePending() {
+    await cacheSet(`pending:${this.prefix}`, Object.fromEntries(this.pending)).catch(() => undefined);
+  }
+
+  /** How many saves are waiting for the internet. */
+  get pendingCount(): number {
+    return this.pending.size;
+  }
+
+  /** Uploads sermons saved while offline. Another device's newer edits are kept; ours go to a copy beside them. */
+  private async flushPending() {
+    await this.loadPending();
+    for (const [path, rev] of [...this.pending]) {
+      const doc = this.docs.get(path);
+      if (!doc) {
+        this.pending.delete(path);
+        continue;
+      }
+      const text = serialize(doc);
+      const r = await this.store.write(path, text, rev || undefined);
+      this.pending.delete(path);
+      await this.storePending();
+      const saved: Doc = { ...doc, path: r.path, rev: r.rev };
+      if (!r.conflictCopy) this.uploaded.set(path, { from: doc.rev, to: r.rev });
+      if (r.conflictCopy) {
+        // Ours went to a copy; the original will be downloaded fresh below.
+        this.docs.delete(path);
+        void cacheDelete(this.prefix, path);
+      }
+      this.docs.set(saved.path, saved);
+      await cachePut(this.prefix, saved.path, saved.rev, text).catch(() => undefined);
+    }
+  }
+
   /** Loads everything, showing cached copies at once and then fetching what changed. */
   async refresh(): Promise<void> {
     try {
@@ -109,6 +183,7 @@ export class Library {
         for (const [path, c] of cached) this.docs.set(path, parse(path, c.rev, c.text));
         if (this.docs.size) this.emit();
       }
+      await this.flushPending();
       const metas = await this.store.list();
       const live = new Set(metas.map((m) => m.path));
       for (const path of [...this.docs.keys()]) {
@@ -137,20 +212,53 @@ export class Library {
       this.status = { kind: "idle" };
       this.emit();
     } catch (err) {
-      this.status = { kind: "error", message: err instanceof Error ? err.message : String(err) };
+      this.status = isNetworkError(err) ? { kind: "offline" } : { kind: "error", message: err instanceof Error ? err.message : String(err) };
       this.emit();
     }
   }
 
   /** Saves a document. Returns the path it ended up at (a conflict copy if another device saved first). */
-  async save(doc: Doc): Promise<{ doc: Doc; conflictCopy?: string }> {
+  async save(doc: Doc): Promise<{ doc: Doc; conflictCopy?: string; offline?: boolean }> {
+    // An editor left open through an offline spell still holds the old rev; its save went up since.
+    const up = this.uploaded.get(doc.path);
+    if (up && up.from === doc.rev) doc = { ...doc, rev: up.to };
     const text = serialize(doc);
-    const r = await this.store.write(doc.path, text, doc.rev || undefined);
+    await this.loadPending();
+    let r;
+    try {
+      // Already waiting to upload: keep it queued, so changes go up in one piece with the right base.
+      if (this.pending.has(doc.path)) throw new TypeError("still offline");
+      r = await this.store.write(doc.path, text, doc.rev || undefined);
+    } catch (e) {
+      if (!isNetworkError(e) || isSessionOnly()) throw e;
+      // No internet: keep it on this device and upload it when the connection is back.
+      if (!this.pending.has(doc.path)) this.pending.set(doc.path, doc.rev);
+      await this.storePending();
+      this.docs.set(doc.path, doc);
+      await cachePut(this.prefix, doc.path, doc.rev, text).catch(() => undefined);
+      if (this.status.kind !== "offline") this.status = { kind: "offline" };
+      this.emit();
+      return { doc, offline: true };
+    }
     const saved: Doc = { ...doc, path: r.path, rev: r.rev };
     this.docs.set(saved.path, saved);
     await cachePut(this.prefix, saved.path, saved.rev, text).catch(() => undefined);
     this.emit();
     return { doc: saved, conflictCopy: r.conflictCopy };
+  }
+
+  /** Reads an attachment (e.g. the calendar PDF), falling back to the copy kept on this device when offline. */
+  async readBytes(path: string): Promise<Uint8Array> {
+    const key = `bytes:${this.prefix}${path}`;
+    try {
+      const bytes = await this.store.readBytes(path);
+      void cacheSet(key, bytes).catch(() => undefined);
+      return bytes;
+    } catch (e) {
+      const kept = isNetworkError(e) ? await cacheGet<Uint8Array>(key).catch(() => undefined) : undefined;
+      if (kept) return kept;
+      throw e;
+    }
   }
 
   async move(doc: Doc, to: string): Promise<Doc> {

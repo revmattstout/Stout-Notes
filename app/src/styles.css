@@ -353,3 +353,5 @@ body:not(.desk) .topbar ~ .tabs { margin-top: 0; }
 .calendar-upload label { display: grid; gap: 4px; font-size: 0.9rem; }
 .calendar-upload input { width: 8em; }
 .calendar-upload .error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 0.9rem; }
+.status.offline { color: #7a5c00; font-weight: 500; }
+.save-state.offline { color: #8a6a00; }

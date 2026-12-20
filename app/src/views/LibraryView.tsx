@@ -380,6 +380,13 @@ export function StatusLine({ lib }: { lib: Library }) {
       </p>
     );
   if (s.kind === "error") return <p class="status error">{s.message}</p>;
+  if (s.kind === "offline")
+    return (
+      <p class="status offline">
+        No internet: showing the copy saved on this device.
+        {lib.pendingCount > 0 && ` ${lib.pendingCount === 1 ? "1 change" : `${lib.pendingCount} changes`} will upload when you're back online.`}
+      </p>
+    );
   return where ? <p class="status">{where}</p> : null;
 }
 

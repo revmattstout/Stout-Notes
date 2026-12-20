@@ -13,7 +13,7 @@ import { setPopout } from "../popout";
 import { go, href, useLibrary } from "../App";
 import { formatDate, isOccasion, isReadwise, isReference, list, occasionKind, nextSunday, str, type Doc, type Library } from "../library";
 
-type SaveState = "saved" | "unsaved" | "saving" | "error";
+type SaveState = "saved" | "unsaved" | "saving" | "error" | "offline";
 
 export function EditorView({ lib, path }: { lib: Library; path: string }) {
   useLibrary(lib);
@@ -39,10 +39,10 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
       if (!d) return;
       setSaveState("saving");
       try {
-        let { doc: saved, conflictCopy } = await lib.save(d);
+        let { doc: saved, conflictCopy, offline } = await lib.save(d);
         // A sermon being written is named after its title; keep the file name in step when the title changes.
         const wanted = `Sermons/Current series/${str(saved.data.created) || saved.path.slice(23, 33)} ${safeFileName(str(saved.data.title))}.md`;
-        if (!conflictCopy && saved.path.startsWith("Sermons/Current series/") && saved.path !== wanted) {
+        if (!conflictCopy && !offline && saved.path.startsWith("Sermons/Current series/") && saved.path !== wanted) {
           saved = await lib.move(saved, wanted);
           history.replaceState(null, "", href({ name: "edit", path: saved.path }));
         }
@@ -55,7 +55,7 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
           );
           history.replaceState(null, "", href({ name: "edit", path: saved.path }));
         }
-        setSaveState("saved");
+        setSaveState(offline ? "offline" : "saved");
       } catch (e) {
         setSaveState("error");
         setNotice(e instanceof Error ? e.message : String(e));
@@ -170,7 +170,15 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
           {fromReadwise ? "← Readwise" : forOccasion ? "← Weddings & funerals" : isRef ? "← Reference material" : "← Sermons"}
         </a>
         <span class={`save-state ${saveState}`}>
-          {{ saved: "Saved", unsaved: "Editing…", saving: "Saving…", error: "Not saved" }[saveState]}
+          {
+            {
+              saved: "Saved",
+              unsaved: "Editing…",
+              saving: "Saving…",
+              error: "Not saved",
+              offline: "Saved on this device (no internet)",
+            }[saveState]
+          }
         </span>
         <nav>
           <button class="danger-quiet" onClick={() => void remove()}>
