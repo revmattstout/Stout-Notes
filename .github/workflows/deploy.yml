@@ -31,6 +31,11 @@ jobs:
         env:
           # Public Dropbox app key (safe to publish; PKCE sign-in needs no secret).
           VITE_DROPBOX_APP_KEY: ${{ vars.DROPBOX_APP_KEY }}
+      # The blank copy for other people, published under /start/: nothing of Matt's in it.
+      - run: npm run build:blank
+        env:
+          VITE_DROPBOX_APP_KEY: ${{ vars.DROPBOX_APP_KEY }}
+      - run: test ! -e dist-app/start/vault.json
       - uses: actions/upload-pages-artifact@v3
         if: github.ref == 'refs/heads/main'
         with:

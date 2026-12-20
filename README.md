@@ -59,6 +59,22 @@ tags: ["grace", "forgiveness"]
 
 The sermons then live in `Dropbox/Apps/Stout Notes`.
 
+## Sharing the app with other people
+
+Every push to `main` publishes two copies of the same app:
+
+- **Matt's copy** at the site's main address, with his password sign-in (`vault.json`).
+- **A blank copy** under `/start/` (for example `https://stoutnotes.biz/start/`) for anyone
+  else. It never shows the password screen and contains nothing of Matt's: sermons live
+  only in each person's own Dropbox, and the app runs in their browser, so nobody else
+  can see them. A newcomer sees a few sample sermons until they connect Dropbox in Settings.
+
+When the repository variable `DROPBOX_APP_KEY` is set, newcomers sign in through that
+Dropbox app and never see the app-key step. A Dropbox app in development status can be
+linked by up to 500 people; Dropbox asks for production approval once 50 have linked it.
+
+`app/src/edition.ts` holds the app's name and the switch between the two copies.
+
 ## Publishing the app
 
 The workflow in `.github/workflows/deploy.yml` tests the code and publishes the
