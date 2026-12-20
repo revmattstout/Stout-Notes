@@ -80,6 +80,7 @@ button.danger-quiet:hover { border-color: #e3b8ae; }
 .segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .segmented button { border: 0; border-radius: 0; min-height: 34px; background: var(--paper); }
 .segmented button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.service-choice { margin: 0 0 14px; }
 
 details { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 8px; }
 details > summary { padding: 12px 14px; cursor: pointer; font-weight: 600; list-style-position: inside; }

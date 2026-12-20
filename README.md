@@ -69,6 +69,10 @@ Every push to `main` publishes two copies of the same app:
   only in each person's own Dropbox, and the app runs in their browser, so nobody else
   can see them. A newcomer sees a few sample sermons until they connect Dropbox in Settings.
 
+People choose where their sermons are kept: Dropbox, Google Drive or OneDrive. Google
+Drive and OneDrive need a small sign-in helper; `helper/README.md` explains the one-time
+setup. iCloud Drive can't be offered, because Apple doesn't let websites use it.
+
 Newcomers sign in through the Stout Notes Dropbox app (its key is built into
 `app/src/edition.ts`; the repository variable `DROPBOX_APP_KEY` overrides it), so they
 never see the app-key step. A Dropbox app in development status can be

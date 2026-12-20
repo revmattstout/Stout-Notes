@@ -1,6 +1,8 @@
 import { useEffect, useState } from "preact/hooks";
 import { DemoStore } from "../storage/demo";
-import { disconnectDropbox, dropboxCredentials, finishDropboxSignInWithCode, isDropboxConnected, prepareDropboxSignIn } from "../storage/dropbox";
+import { dropboxCredentials, finishDropboxSignInWithCode, prepareDropboxSignIn } from "../storage/dropbox";
+import { connectedKind, disconnectAll, serviceName, whereFiles } from "../storage/connection";
+import { finishSignIn, HANDOFF_KEY, isAvailable, pendingState, prepareSignIn, PROVIDERS, type CloudKind, type OAuthProvider } from "../storage/oauth";
 import { lockBrowser } from "../App";
 import { readwiseToken } from "../readwise";
 import { lockVault, passwordProblem, VAULT_FILE } from "../vault";
@@ -12,7 +14,10 @@ const APP_KEY = "stout-notes:dropbox-app-key";
 
 export function SettingsView({ lib, onStoreChanged }: { lib: Library; onStoreChanged: () => void }) {
   const [appKey, setAppKey] = useState(() => getPref(APP_KEY) || BUILT_IN_DROPBOX_APP_KEY);
-  const connected = isDropboxConnected();
+  const kind = connectedKind();
+  const connected = kind !== "demo";
+  const choices: ("dropbox" | CloudKind)[] = ["dropbox", ...(["gdrive", "onedrive"] as CloudKind[]).filter((k) => isAvailable(PROVIDERS[k]))];
+  const [choice, setChoice] = useState<"dropbox" | CloudKind | undefined>(choices.length === 1 ? "dropbox" : undefined);
 
   return (
     <div class="page narrow">
@@ -24,25 +29,40 @@ export function SettingsView({ lib, onStoreChanged }: { lib: Library; onStoreCha
       </header>
 
       <section>
-        <h2>Dropbox</h2>
+        <h2>Where your sermons are kept</h2>
         {connected ? (
           <>
-            <p>Connected. Your sermons are in the Dropbox folder Apps / Stout Notes, and sync to every device you sign in on.</p>
+            <p>Connected to {serviceName(kind)}. Your sermons are in {whereFiles(kind)}, and sync to every device you sign in on.</p>
             <button
               onClick={() => {
-                disconnectDropbox();
+                disconnectAll();
                 onStoreChanged();
               }}
             >
-              Disconnect Dropbox on this device
+              Disconnect {serviceName(kind)} on this device
             </button>
           </>
         ) : (
-          <ConnectDropbox appKey={appKey} setAppKey={setAppKey} onConnected={onStoreChanged} />
+          <>
+            {choices.length > 1 && (
+              <>
+                <p>Choose the cloud service you already use. Your sermons are kept there, as files you own, and sync to all your devices.</p>
+                <div class="segmented service-choice" role="radiogroup" aria-label="Cloud service">
+                  {choices.map((k) => (
+                    <button key={k} role="radio" aria-checked={choice === k} class={choice === k ? "on" : ""} onClick={() => setChoice(k)}>
+                      {serviceName(k)}
+                    </button>
+                  ))}
+                </div>
+              </>
+            )}
+            {choice === "dropbox" && <ConnectDropbox appKey={appKey} setAppKey={setAppKey} onConnected={onStoreChanged} />}
+            {choice && choice !== "dropbox" && <ConnectCloud key={choice} provider={PROVIDERS[choice]} onConnected={onStoreChanged} />}
+          </>
         )}
       </section>
 
-      {connected && !BLANK && (
+      {kind === "dropbox" && !BLANK && (
         <section>
           <h2>Password sign-in</h2>
           <PasswordSignIn lib={lib} />
@@ -52,11 +72,11 @@ export function SettingsView({ lib, onStoreChanged }: { lib: Library; onStoreCha
       {connected && (
         <section>
           <h2>This browser</h2>
-          <p>Signs this browser out of Dropbox and Readwise and removes the copy of your sermons kept here for offline use. Your sermons stay safe in Dropbox.</p>
+          <p>Signs this browser out of {serviceName(kind)} and Readwise and removes the copy of your sermons kept here for offline use. Your sermons stay safe in {serviceName(kind)}.</p>
           <button
             class="danger-quiet bordered"
             onClick={() => {
-              if (confirm(BLANK ? "Sign out and forget this browser? You'll need to connect Dropbox again to get back in." : "Lock Stout Notes on this browser? You'll need your password (or to connect Dropbox again) to get back in.")) void lockBrowser();
+              if (confirm(BLANK ? `Sign out and forget this browser? You'll need to connect ${serviceName(kind)} again to get back in.` : "Lock Stout Notes on this browser? You'll need your password (or to connect Dropbox again) to get back in.")) void lockBrowser();
             }}
           >
             Lock and forget this browser
@@ -131,7 +151,6 @@ function ConnectDropbox({
 
   return (
     <>
-      <p>Connect Dropbox to use your own sermons. Until then, the app shows a few sample sermons kept only in this browser.</p>
       <ol class="steps">
         {/* With a Dropbox app built in, nobody needs to make their own or paste its key. */}
         {!BUILT_IN_DROPBOX_APP_KEY && (
@@ -164,6 +183,88 @@ function ConnectDropbox({
           </button>
         </li>
       </ol>
+      {error && <p class="status error">{error}</p>}
+    </>
+  );
+}
+
+/** Google Drive or OneDrive: open the service, press Allow, and the code comes back (by itself on most computers, or pasted). */
+function ConnectCloud({ provider, onConnected }: { provider: OAuthProvider; onConnected: () => void }) {
+  const [authUrl, setAuthUrl] = useState("");
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    void prepareSignIn(provider).then(setAuthUrl, (e: unknown) => setError(String(e)));
+  }, [provider]);
+
+  const finish = async (c: string) => {
+    setBusy(true);
+    setError("");
+    try {
+      await finishSignIn(provider, c);
+      onConnected();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // When the sign-in page opened in another tab of this same browser, it leaves the code here.
+  useEffect(() => {
+    const take = () => {
+      try {
+        const raw = localStorage.getItem(HANDOFF_KEY);
+        if (!raw) return;
+        const h = JSON.parse(raw) as { code: string; state: string };
+        if (h.state !== pendingState()) return;
+        localStorage.removeItem(HANDOFF_KEY);
+        void finish(h.code);
+      } catch {
+        /* nothing handed over */
+      }
+    };
+    take();
+    addEventListener("storage", take);
+    document.addEventListener("visibilitychange", take);
+    return () => {
+      removeEventListener("storage", take);
+      document.removeEventListener("visibilitychange", take);
+    };
+  }, [provider]);
+
+  return (
+    <>
+      <ol class="steps">
+        <li>
+          {authUrl ? (
+            <a class="button primary" href={authUrl} target="_blank" rel="noopener">
+              Open {provider.label}
+            </a>
+          ) : (
+            <button class="primary" disabled>
+              Open {provider.label}
+            </button>
+          )}{" "}
+          and sign in, then press <b>{provider.kind === "gdrive" ? "Continue" : "Accept"}</b>. {provider.label} then shows a code: copy it.
+        </li>
+        <li>
+          <label>
+            Come back here and paste the code
+            <input value={code} onInput={(e) => setCode((e.target as HTMLInputElement).value.trim())} autoComplete="off" />
+          </label>
+          <button class="primary" disabled={!code || busy} onClick={() => void finish(code)}>
+            {busy ? "Connecting…" : "Finish connecting"}
+          </button>
+        </li>
+      </ol>
+      <p class="small muted">
+        {provider.kind === "gdrive"
+          ? "The app can only see the files it makes itself, in one folder of your Google Drive."
+          : "The app can only see its own folder in your OneDrive, Apps / Stout Notes."}
+      </p>
       {error && <p class="status error">{error}</p>}
     </>
   );

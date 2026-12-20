@@ -6,8 +6,8 @@ import { fetchVault, type Vault } from "./vault";
 import { UnlockView } from "./views/UnlockView";
 import { forgetEverything, isSessionOnly } from "./prefs";
 import { clearCache } from "./library";
-import { DemoStore } from "./storage/demo";
-import { DropboxStore, finishDropboxSignIn, isDropboxConnected } from "./storage/dropbox";
+import { finishDropboxSignIn } from "./storage/dropbox";
+import { connectedKind, makeStore, type StoreKind } from "./storage/connection";
 import { LibraryView, ReferenceView } from "./views/LibraryView";
 import { EditorView } from "./views/EditorView";
 import { ReadwiseView } from "./views/ReadwiseView";
@@ -86,7 +86,7 @@ export function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
   const [ready, setReady] = useState(false);
   const [signInError, setSignInError] = useState<string>();
-  const [storeKind, setStoreKind] = useState<"demo" | "dropbox">("demo");
+  const [storeKind, setStoreKind] = useState<StoreKind>("demo");
   const [vault, setVault] = useState<Vault>();
   const popout = usePopout();
   const [skipUnlock, setSkipUnlock] = useState(() => sessionStorageFlag());
@@ -97,17 +97,18 @@ export function App() {
     finishDropboxSignIn()
       .catch((e: unknown) => setSignInError(e instanceof Error ? e.message : String(e)))
       .finally(async () => {
-        const connected = isDropboxConnected();
+        const kind = connectedKind();
+        const connected = kind !== "demo";
         // A browser that isn't signed in yet can be unlocked with the Stout Notes password.
         // The blank copy for other people never offers Matt's password sign-in.
         if (!connected && !BLANK) setVault(await fetchVault());
-        setStoreKind(connected ? "dropbox" : "demo");
+        setStoreKind(kind);
         setReady(true);
       });
     return () => removeEventListener("hashchange", onHash);
   }, []);
 
-  const lib = useMemo(() => new Library(storeKind === "dropbox" ? new DropboxStore() : new DemoStore()), [storeKind]);
+  const lib = useMemo(() => new Library(makeStore(storeKind)), [storeKind]);
 
   useEffect(() => {
     if (!ready) return;
@@ -130,7 +131,7 @@ export function App() {
 
   if (!ready) return <div class="splash">Loading…</div>;
 
-  const onStoreChanged = () => setStoreKind(isDropboxConnected() ? "dropbox" : "demo");
+  const onStoreChanged = () => setStoreKind(connectedKind());
 
   if (vault && storeKind === "demo" && !skipUnlock)
     return (
@@ -146,7 +147,7 @@ export function App() {
 
   return (
     <>
-      {storeKind === "dropbox" && isSessionOnly() && (
+      {storeKind !== "demo" && isSessionOnly() && (
         <div class="public-banner">
           Public computer: Stout Notes forgets you when this window closes.{" "}
           <button class="link" onClick={() => void lockBrowser()}>
