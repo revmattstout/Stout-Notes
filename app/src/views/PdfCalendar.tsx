@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { href } from "../App";
 import { str, type Doc, type Library } from "../library";
 
+const DAY_ZOOM = 4;
+const MAX_ZOOM = 6;
 const MONTHS = ["january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december"];
 
 /** The reference note titled "Lectionary Calendar <year>" with the latest year, and the PDF it links to. */
@@ -94,6 +96,11 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
   const [copied, setCopied] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const touchX = useRef<number | undefined>(undefined);
+  // 1 = the whole page fits; more than 1 = zoomed in, panned by scrolling the page box.
+  const [zoom, setZoom] = useState(1);
+  // Where to center the view after the next draw, as fractions of the page's width and height.
+  const focus = useRef<{ fx: number; fy: number } | undefined>(undefined);
+  const tap = useRef<{ x: number; y: number; t: number; downX: number; downY: number } | undefined>(undefined);
 
   useEffect(() => {
     if (!cal) return;
@@ -121,15 +128,24 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
     let task: { cancel(): void; promise: Promise<void> } | undefined;
     const draw = async () => {
       const p = await pdf.getPage(page);
-      const width = box.current!.clientWidth;
+      const frame = box.current!;
+      const width = frame.clientWidth * zoom;
       const base = p.getViewport({ scale: 1 });
-      const ratio = window.devicePixelRatio || 1;
+      const height = (base.height * width) / base.width;
+      // iPad Safari refuses canvases over about 16 million pixels, so a big zoom draws at a lower resolution.
+      const ratio = Math.min(window.devicePixelRatio || 1, Math.sqrt(16_000_000 / (width * height)));
       const viewport = p.getViewport({ scale: (width / base.width) * ratio });
       const c = canvas.current!;
-      c.width = viewport.width;
-      c.height = viewport.height;
+      c.width = Math.floor(viewport.width);
+      c.height = Math.floor(viewport.height);
       c.style.width = `${width}px`;
-      c.style.height = `${viewport.height / ratio}px`;
+      c.style.height = `${height}px`;
+      const f = focus.current;
+      if (f) {
+        focus.current = undefined;
+        frame.scrollLeft = f.fx * width - frame.clientWidth / 2;
+        frame.scrollTop = f.fy * height - frame.clientHeight / 2;
+      }
       task?.cancel();
       task = p.render({ canvas: c, viewport });
       // An invisible layer of the page's words over the picture, so they can be selected and copied.
@@ -150,11 +166,45 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
       removeEventListener("resize", onResize);
       task?.cancel();
     };
-  }, [pdf, page]);
+  }, [pdf, page, zoom]);
 
   if (!cal) return null;
   const total = pdf?.numPages ?? 0;
-  const go = (d: number) => setPage((p) => Math.min(Math.max(1, p + d), total || 1));
+  const go = (d: number) => {
+    setZoom(1);
+    setPage((p) => Math.min(Math.max(1, p + d), total || 1));
+  };
+  /** Zoom to `to`, keeping the point at fractions (fx, fy) of the page in the middle of the view. */
+  const zoomTo = (to: number, fx?: number, fy?: number) => {
+    const frame = box.current;
+    const c = canvas.current;
+    if (!frame || !c) return;
+    const next = to < 1.1 ? 1 : Math.min(to, MAX_ZOOM);
+    focus.current = {
+      fx: fx ?? (frame.scrollLeft + frame.clientWidth / 2) / c.clientWidth,
+      fy: fy ?? (frame.scrollTop + frame.clientHeight / 2) / c.clientHeight,
+    };
+    setZoom(next);
+  };
+  // A double tap (or double click) on a day zooms in on it; another one zooms back out.
+  const onPointerDown = (e: PointerEvent) => {
+    const t = tap.current;
+    tap.current = { x: t?.x ?? 0, y: t?.y ?? 0, t: t?.t ?? 0, downX: e.clientX, downY: e.clientY };
+  };
+  const onPointerUp = (e: PointerEvent) => {
+    const t = tap.current;
+    if (!t || Math.hypot(e.clientX - t.downX, e.clientY - t.downY) > 10) return; // a drag, not a tap
+    const now = Date.now();
+    if (now - t.t < 350 && Math.hypot(e.clientX - t.x, e.clientY - t.y) < 40) {
+      tap.current = undefined;
+      window.getSelection()?.removeAllRanges();
+      if (zoom > 1) return zoomTo(1, 0.5, 0);
+      const rect = canvas.current!.getBoundingClientRect();
+      zoomTo(DAY_ZOOM, (e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height);
+      return;
+    }
+    tap.current = { ...t, x: e.clientX, y: e.clientY, t: now };
+  };
   const label = months[page - 1];
   const copyPage = async () => {
     if (!pdf) return;
@@ -188,6 +238,19 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
             <button onClick={() => go(1)} disabled={page >= total} aria-label="Next page">
               ›
             </button>
+            <span class="zoom">
+              <button onClick={() => zoomTo(zoom / 1.5)} disabled={zoom <= 1} aria-label="Zoom out">
+                −
+              </button>
+              <button onClick={() => zoomTo(zoom * 1.5)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in">
+                +
+              </button>
+              {zoom > 1 && (
+                <button class="link" onClick={() => zoomTo(1, 0.5, 0)}>
+                  Whole page
+                </button>
+              )}
+            </span>
             <button class="link copy-page" onClick={() => void copyPage()}>
               {copied ? "Copied" : "Copy page text"}
             </button>
@@ -195,18 +258,21 @@ export function PdfCalendar({ lib, docs }: { lib: Library; docs: Doc[] }) {
         )}
       </div>
       <div
-        class="calendar-page"
+        class={zoom > 1 ? "calendar-page zoomed" : "calendar-page"}
         ref={box}
+        onPointerDown={onPointerDown}
+        onPointerUp={onPointerUp}
         onTouchStart={(e) => (touchX.current = e.touches[0].clientX)}
         onTouchEnd={(e) => {
           const start = touchX.current;
-          if (start === undefined) return;
+          if (start === undefined || zoom > 1) return; // zoomed in, a swipe pans
           // Dragging to select words isn't a page turn.
           if (!(window.getSelection()?.isCollapsed ?? true)) return;
           const dx = e.changedTouches[0].clientX - start;
           if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
         }}
       >
+        {pdf && !error && zoom === 1 && <p class="calendar-hint muted">Double-tap a day to zoom in on it.</p>}
         {error ? <p class="muted">The calendar could not be opened: {error}</p> : !pdf ? <p class="muted">Loading calendar…</p> : null}
         <div class="calendar-sheet" hidden={!pdf || !!error}>
           <canvas ref={canvas} />
