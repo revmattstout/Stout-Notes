@@ -63,6 +63,11 @@ section h2 { font-size: 0.85rem; text-transform: uppercase; letter-spacing: 0.06
 .calendar-page { min-height: 120px; }
 .calendar-page p { padding: 16px; margin: 0; }
 .calendar-page canvas { display: block; }
+.calendar-page { touch-action: manipulation; }
+.calendar-page.zoomed { overflow: auto; max-height: 75vh; -webkit-overflow-scrolling: touch; }
+.calendar-page.zoomed .calendar-sheet { width: max-content; }
+.calendar .zoom { display: inline-flex; gap: 4px; align-items: center; }
+.calendar-page p.calendar-hint { padding: 4px 12px 0; font-size: 0.8rem; }
 .sermons.current li { display: flex; align-items: stretch; }
 .sermons.current li > a { flex: 1; min-width: 0; }
 .reorder { display: flex; align-items: center; gap: 4px; padding: 0 10px; }
