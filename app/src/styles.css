@@ -347,3 +347,5 @@ body:not(.desk) .topbar ~ .status:has(~ .tabs) {
   margin: 0; padding: 0 0 10px;
 }
 body:not(.desk) .topbar ~ .tabs { margin-top: 0; }
+/* The white-season logo is cream; a thin gold edge keeps it from fading into the ivory header. */
+[data-season="white"] .topbar h1 .logo { box-shadow: 0 0 0 1px rgba(154, 116, 20, 0.4); }
