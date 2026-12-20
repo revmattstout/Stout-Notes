@@ -256,16 +256,27 @@ function rank(book: string): number {
   return i < 0 ? 999 : i;
 }
 
-/** Current-series sermons grouped by series, in the order they'll be preached; series without a name come last. */
+/**
+ * Current-series sermons grouped by series (each series in its preaching order). A sermon with no series stands on its own.
+ * Groups and one-off sermons go in date order by their earliest planned date; those with no planned date follow, in preaching order.
+ */
 export function groupCurrent(docs: Doc[]): [string, Doc[]][] {
-  const groups = new Map<string, Doc[]>();
+  const groups: [string, Doc[]][] = [];
+  const bySeries = new Map<string, Doc[]>();
   for (const d of docs) {
     const s = str(d.data.series);
-    groups.set(s, [...(groups.get(s) ?? []), d]);
+    if (!s) groups.push(["", [d]]);
+    else if (bySeries.has(s)) bySeries.get(s)!.push(d);
+    else {
+      const list = [d];
+      bySeries.set(s, list);
+      groups.push([s, list]);
+    }
   }
-  const named = [...groups.entries()].filter(([s]) => s);
-  const unnamed = groups.get("");
-  return unnamed ? [...named, ["", unnamed]] : named;
+  const firstPlanned = (list: Doc[]) => list.map((d) => str(d.data.planned)).filter(Boolean).sort()[0] ?? "";
+  const keyed = groups.map((g, i) => ({ g, i, date: firstPlanned(g[1]) }));
+  keyed.sort((a, b) => (a.date && b.date ? a.date.localeCompare(b.date) : a.date ? -1 : b.date ? 1 : 0) || a.i - b.i);
+  return keyed.map((k) => k.g);
 }
 
 const CLOSED_PREF = "stout-notes:current-closed";
@@ -298,13 +309,15 @@ function CurrentList({ lib, docs, searching }: { lib: Library; docs: Doc[]; sear
       {groupCurrent(docs).map(([series, list]) => {
         const open = searching || !closed.includes(series);
         return (
-          <div class="series-group" key={series}>
-            <h3>
+          <div class={series ? "series-group" : "series-group one-off"} key={series || list[0].path}>
+            {series && (
+              <h3>
               <button class="section-toggle" aria-expanded={open} onClick={() => toggle(series)}>
                 <span class="caret">{open ? "▾" : "▸"}</span> {series || "No series"} <span class="count">{list.length}</span>
               </button>
-            </h3>
-            {open && (
+              </h3>
+            )}
+            {(open || !series) && (
               <ul class="sermons current">
                 {list.map((d, i) => (
                   <li key={d.path}>
