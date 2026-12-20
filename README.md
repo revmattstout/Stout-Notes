@@ -69,8 +69,9 @@ Every push to `main` publishes two copies of the same app:
   only in each person's own Dropbox, and the app runs in their browser, so nobody else
   can see them. A newcomer sees a few sample sermons until they connect Dropbox in Settings.
 
-When the repository variable `DROPBOX_APP_KEY` is set, newcomers sign in through that
-Dropbox app and never see the app-key step. A Dropbox app in development status can be
+Newcomers sign in through the Stout Notes Dropbox app (its key is built into
+`app/src/edition.ts`; the repository variable `DROPBOX_APP_KEY` overrides it), so they
+never see the app-key step. A Dropbox app in development status can be
 linked by up to 500 people; Dropbox asks for production approval once 50 have linked it.
 
 `app/src/edition.ts` holds the app's name and the switch between the two copies.
