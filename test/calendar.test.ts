@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findCalendar, monthOfText, patchReadableStream, startPage } from "../app/src/views/PdfCalendar.js";
+import { calendarYear, findCalendar, monthOfText, patchReadableStream, startPage } from "../app/src/views/PdfCalendar.js";
 
 const months = ["2027-01", "2027-02", "2027-03", "2027-04", "2027-05", "2027-06", "2027-07", "2027-08", "2027-09", "2027-10", "2027-11", "2027-12"];
 
@@ -39,5 +39,15 @@ describe("patchReadableStream", () => {
     const got: unknown[] = [];
     for await (const v of new Plain() as unknown as AsyncIterable<unknown>) got.push(v);
     expect(got).toEqual([1, 2, 3]);
+  });
+});
+
+describe("calendarYear", () => {
+  it("uses the year most pages name", () => {
+    expect(calendarYear(["2027-12", "2028-01", "2028-02", undefined], "x.pdf", 2000)).toBe(2028);
+  });
+  it("falls back to the file name, then the given year", () => {
+    expect(calendarYear([undefined], "UMC Calendar 2028 final.pdf", 2000)).toBe(2028);
+    expect(calendarYear([], "calendar.pdf", 2029)).toBe(2029);
   });
 });
