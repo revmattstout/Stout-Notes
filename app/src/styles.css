@@ -334,3 +334,16 @@ body.has-popout .sheet { padding-left: clamp(16px, 4vw, 56px); padding-right: cl
 .calendar .textLayer br::selection { background: transparent; }
 .calendar .textLayer .endOfContent { display: block; position: absolute; inset: 100% 0 0; z-index: 0; cursor: default; user-select: none; -webkit-user-select: none; }
 .calendar .copy-page { font-size: 0.85rem; }
+
+/* The header: a light gray band across the whole window, from the top edge down to the tab bar. */
+:root { --header-bg: #f1f2f4; }
+body:not(.desk) .topbar {
+  background: var(--header-bg); box-shadow: 0 0 0 100vmax var(--header-bg); clip-path: inset(-100vmax -100vmax 0);
+  margin-top: calc(-1 * max(16px, env(safe-area-inset-top))); padding: max(16px, env(safe-area-inset-top)) 0 14px;
+}
+body:not(.desk) .topbar:has(~ .tabs) { margin-bottom: 0; }
+body:not(.desk) .topbar ~ .status:has(~ .tabs) {
+  background: var(--header-bg); box-shadow: 0 0 0 100vmax var(--header-bg); clip-path: inset(0 -100vmax);
+  margin: 0; padding: 0 0 10px;
+}
+body:not(.desk) .topbar ~ .tabs { margin-top: 0; }
