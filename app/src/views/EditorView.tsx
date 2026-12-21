@@ -257,10 +257,6 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
               />
             </label>
             <label>
-              Church
-              <input value={str(doc.data.church)} onInput={(e) => setField("church", (e.target as HTMLInputElement).value)} />
-            </label>
-            <label>
               Tags
               <input
                 value={list(doc.data.tags).join(", ")}
