@@ -51,3 +51,15 @@ describe("several churches on one date", () => {
     expect(churchTabs(slots.map((s) => s.church)).map((t) => t.name)).toEqual(["Mosaic UMC", "Ray City UMC", "Salem UMC"]);
   });
 });
+
+describe("old log lines for moved sermons", () => {
+  it("drops a church's old line when the sermon it names is now filed elsewhere", () => {
+    const d: Doc = { path: "a.md", rev: "1", body: "", data: { title: "Shalom in the Fire", preached: ["2026-07-12"], preached_at: ["Mosaic UMC"] } };
+    const slots = churchSlots(
+      ["2026-07-12"],
+      new Map([["2026-07-12", [d]]]),
+      new Map([["2026-07-12", [entry("Mosaic UMC", "Shalom in the Fire", "Shalom"), entry("Salem/Ray City", "Shalom in the Fire")]]]),
+    );
+    expect(slots.map((s) => [s.church, s.entry.series, s.docs.length])).toEqual([["Mosaic UMC", "Shalom", 1]]);
+  });
+});
