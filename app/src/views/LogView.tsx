@@ -114,79 +114,56 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
   for (const k of [...byDate.keys(), ...logged.keys(), ...guests.keys()])
     if (k.startsWith(y)) days.add(k);
 
-  // Group the days: every Sunday with the same series (at the same church)
+  // Each church that day gets its own row: a sermon whose Church field names two churches
+  // ("Mosaic UMC, Salem/Ray City") was preached at both, so it shows under both.
+  const slots = churchSlots([...days].sort(), byDate, logged);
+  const churches = churchTabs(slots.map((sl) => sl.church));
+  const [picked, setPicked] = useState<string>();
+  // Mosaic is the main church: it opens first, and Sundays with nothing logged yet belong to it.
+  const main = churches.find((c) => /mosaic/i.test(c.name)) ?? churches[0];
+  const active = churches.find((c) => c.key === picked) ?? main;
+  const mine = slots.filter((sl) => (sl.church ? churchKey(sl.church) : main?.key) === active?.key);
+
+  // Group the days: every Sunday with the same series (at this church)
   // goes under one heading for the year, placed where the series first appears.
   const groups: Group[] = [];
   const byKey = new Map<string, Group>();
   // The old log's series name → the series its sermons now carry, so guest Sundays follow a rename.
   const renamed = new Map<string, string>();
   let loose: Group | undefined;
-  for (const date of [...days].sort()) {
-    const docs = byDate.get(date) ?? [];
-    for (const entry of logged.get(date) ?? [
-      { church: "", series: "", description: "", text: "" },
-    ]) {
-      // When two churches heard different sermons that day, show each its own.
-      const named = entry.text
-        ? docs.filter((d) => sameTitle(str(d.data.title), entry.text))
-        : [];
-      const shown = named.length ? named : docs;
-      const doc = shown[0];
-      const row: Row = {
-        date,
-        docs: shown,
-        note: shown.length ? undefined : entry.text || undefined,
-      };
-      // A sermon's own Series field decides its group, so editing the note moves it in the log.
-      // The old log supplies the church, and the series for days with no sermon (guest preachers).
-      let { church, series, description } = entry;
-      if (doc) {
-        if (!entry.text)
-          church = str(doc.data.church).split(",").at(-1)!.trim();
-        series = str(doc.data.series);
-        description =
-          str(doc.data.series_description) ||
-          (series === entry.series ? entry.description : "");
-        if (entry.series) renamed.set(`${church}\u0000${entry.series}`, series);
-      } else if (entry.series) {
-        series = renamed.get(`${church}\u0000${entry.series}`) ?? series;
-      }
-      // Sundays with no series yet stay in date order, in runs, so a run can be given a series.
-      if (!series) {
-        if (!loose || loose.church !== church)
-          groups.push(
-            (loose = {
-              key: `loose-${date}-${church}`,
-              church,
-              series: "",
-              description: "",
-              rows: [],
-              logSeries: new Set<string>(),
-            }),
-          );
-        loose.logSeries.add(entry.series);
-        loose.rows.push(row);
-        continue;
-      }
-      loose = undefined;
-      const key = `${church}\u0000${series}`;
-      let g = byKey.get(key);
-      if (!g) {
-        g = {
-          key,
-          church,
-          series,
-          description,
-          rows: [],
-          logSeries: new Set<string>(),
-        };
-        byKey.set(key, g);
-        groups.push(g);
-      }
-      if (!g.description && description) g.description = description;
-      g.logSeries.add(entry.series);
-      g.rows.push(row);
+  for (const { date, docs, entry } of mine) {
+    const church = entry.church || main?.name || "";
+    const doc = docs[0];
+    const row: Row = { date, docs, note: docs.length ? undefined : entry.text || undefined };
+    // A sermon's own Series field decides its group, so editing the note moves it in the log.
+    // The old log supplies the series for days with no sermon (guest preachers).
+    let { series, description } = entry;
+    if (doc) {
+      series = str(doc.data.series);
+      description = str(doc.data.series_description) || (series === entry.series ? entry.description : "");
+      if (entry.series) renamed.set(`${church}\u0000${entry.series}`, series);
+    } else if (entry.series) {
+      series = renamed.get(`${church}\u0000${entry.series}`) ?? series;
     }
+    // Sundays with no series yet stay in date order, in runs, so a run can be given a series.
+    if (!series) {
+      if (!loose)
+        groups.push((loose = { key: `loose-${date}`, church, series: "", description: "", rows: [], logSeries: new Set<string>() }));
+      loose.logSeries.add(entry.series);
+      loose.rows.push(row);
+      continue;
+    }
+    loose = undefined;
+    const key = `${church}\u0000${series}`;
+    let g = byKey.get(key);
+    if (!g) {
+      g = { key, church, series, description, rows: [], logSeries: new Set<string>() };
+      byKey.set(key, g);
+      groups.push(g);
+    }
+    if (!g.description && description) g.description = description;
+    g.logSeries.add(entry.series);
+    g.rows.push(row);
   }
 
   return (
@@ -207,11 +184,18 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
           ))}
         </select>
       </header>
+      {churches.length > 1 && (
+        <nav class="church-tabs" aria-label="Churches">
+          {churches.map((c) => (
+            <button key={c.key} class={c.key === active?.key ? "on" : ""} onClick={() => setPicked(c.key)}>
+              {c.name}
+            </button>
+          ))}
+        </nav>
+      )}
       {groups.map((g) => (
         <section key={g.key} class="log-group">
-          {(g.series || g.church) && (
-            <SeriesHeader lib={lib} group={g} logs={yearLogs} />
-          )}
+          <SeriesHeader lib={lib} group={g} logs={yearLogs} />
           <table class="log">
             <tbody>
               {g.rows.map((r) => (
@@ -453,7 +437,7 @@ function SeriesHeader({
     return (
       <header class="log-series">
         <div class="log-series-title">
-          <h2>{g.series || g.church}</h2>
+          <h2>{g.series || "No series yet"}</h2>
           <button
             class="edit-series"
             onClick={() => {
@@ -466,7 +450,6 @@ function SeriesHeader({
           </button>
         </div>
         {g.description && <p class="description">{g.description}</p>}
-        {g.series && g.church && <p class="muted church">{g.church}</p>}
       </header>
     );
   return (
@@ -556,6 +539,78 @@ async function renameSeries(
       },
     });
   }
+}
+
+type LogEntry = { church: string; series: string; description: string; text: string };
+
+/** One church's part of one day in the log. A blank church means the main church. */
+export interface ChurchSlot {
+  date: string;
+  church: string;
+  docs: Doc[];
+  entry: LogEntry;
+}
+
+/** The churches a sermon was preached at that day: its Church field, split at commas. */
+export function churchesOf(doc: Doc): string[] {
+  return str(doc.data.church)
+    .split(",")
+    .map((c) => c.trim())
+    .filter(Boolean);
+}
+
+/** "Mosaic UMC", "Mosaic" and "mosaic united methodist church" are one church. */
+export function churchKey(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\b(united methodist church|umc)\b/g, "")
+    .replace(/[^a-z0-9/]+/g, " ")
+    .trim();
+}
+
+/** The church tabs for a year: one per church named, under its fullest name. */
+export function churchTabs(names: string[]): { key: string; name: string }[] {
+  const tabs = new Map<string, string>();
+  for (const n of names) {
+    if (!n) continue;
+    const k = churchKey(n);
+    if (!tabs.has(k) || n.length > tabs.get(k)!.length) tabs.set(k, n);
+  }
+  return [...tabs.entries()].map(([key, name]) => ({ key, name }));
+}
+
+/**
+ * Splits each day into one slot per church: sermons go to every church their Church field names
+ * (or the church whose old log line names them), and old log lines with no sermon stay with their church.
+ * Days with nothing at any church are left with a blank church (the main church's tab).
+ */
+export function churchSlots(dates: string[], byDate: Map<string, Doc[]>, logged: Map<string, LogEntry[]>): ChurchSlot[] {
+  const out: ChurchSlot[] = [];
+  for (const date of dates) {
+    const entries = logged.get(date) ?? [];
+    const slots = new Map<string, ChurchSlot>();
+    const slot = (church: string) => {
+      const k = church ? churchKey(church) : "";
+      let sl = slots.get(k);
+      if (!sl) slots.set(k, (sl = { date, church, docs: [], entry: { church, series: "", description: "", text: "" } }));
+      return sl;
+    };
+    for (const e of entries) {
+      const sl = slot(e.church);
+      if (!sl.entry.text && !sl.entry.series) sl.entry = e;
+    }
+    for (const d of byDate.get(date) ?? []) {
+      let named = churchesOf(d);
+      if (!named.length) {
+        const logLine = entries.find((e) => e.text && sameTitle(str(d.data.title), e.text));
+        named = [logLine?.church ?? (entries.length === 1 ? entries[0].church : "")];
+      }
+      for (const c of named) slot(c).docs.push(d);
+    }
+    if (!slots.size) slot("");
+    out.push(...slots.values());
+  }
+  return out;
 }
 
 function sameTitle(a: string, b: string): boolean {
