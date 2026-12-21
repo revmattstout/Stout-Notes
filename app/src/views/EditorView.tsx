@@ -1,3 +1,4 @@
+import { editPreaching, knownChurches, preachings, withPreaching, withoutPreaching } from "../preaching";
 import type { ComponentChildren } from "preact";
 import { trashName } from "../storage/connection";
 import { useEffect, useRef, useState } from "preact/hooks";
@@ -111,12 +112,12 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
   const isRef = isReference(doc.path) || fromReadwise || forOccasion;
   const home = fromReadwise ? "readwise" : forOccasion ? "occasions" : isRef ? "reference" : "library";
 
-  const markPreached = async (date: string) => {
+  const markPreached = async (date: string, church: string) => {
     if (!date) return;
     const dates = [...new Set([...preached, date])].sort();
     update((d) => {
       const { planned: _planned, ...data } = d.data;
-      return { ...d, data: { ...data, preached: dates, status: "preached" } };
+      return { ...d, data: { ...withPreaching(data, date, church), status: "preached" } };
     });
     await save();
     if (isCurrent && docRef.current) {
@@ -293,20 +294,46 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
               )}
             </div>
           )}
-          <div class="preached">
-            <span>Preached:</span>
-            {preached.map((p) => (
-              <span class="chip" key={p}>
-                {formatDate(p)}
-                <button
-                  aria-label={`Remove ${p}`}
-                  onClick={() => setField("preached", preached.filter((x) => x !== p))}
-                >
+          <div class="preached-list">
+            <datalist id="church-names">
+              {knownChurches(lib.sermons()).map((c) => (
+                <option key={c} value={c} />
+              ))}
+            </datalist>
+            {preachings(doc.data).map((p) => (
+              <div class="preached-row" key={p.date}>
+                <span>Preached on</span>
+                <input
+                  type="date"
+                  value={p.date}
+                  onChange={(e) => {
+                    const date = (e.target as HTMLInputElement).value;
+                    if (date) update((d) => ({ ...d, data: editPreaching(d.data, p.date, { date, church: p.church }) }));
+                  }}
+                />
+                <span>at</span>
+                <input
+                  class="church"
+                  list="church-names"
+                  value={p.church}
+                  placeholder={str(doc.data.church) || "Church"}
+                  onInput={(e) => {
+                    const church = (e.target as HTMLInputElement).value;
+                    update((d) => ({ ...d, data: editPreaching(d.data, p.date, { date: p.date, church }) }));
+                  }}
+                />
+                <button class="danger-quiet" aria-label={`Remove ${formatDate(p.date)}`} onClick={() => update((d) => ({ ...d, data: withoutPreaching(d.data, p.date) }))}>
                   ×
                 </button>
-              </span>
+              </div>
             ))}
-            <PreachedPicker key={planned} initial={planned} onPick={markPreached} />
+            <PreachedPicker
+              key={planned}
+              initial={planned}
+              church={lastChurch(doc)}
+              again={preached.length > 0}
+              onPick={(date, church) => void markPreached(date, church)}
+            />
             {!isCurrent && (
               <button class="copy-current" onClick={() => void copyToCurrent()}>
                 Copy to current series
@@ -341,13 +368,55 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
   );
 }
 
-function PreachedPicker({ initial, onPick }: { initial?: string; onPick: (date: string) => void }) {
+/** The church to suggest for the next preaching: the last one this sermon was preached at, else its Church field. */
+function lastChurch(doc: Doc): string {
+  const all = preachings(doc.data);
+  return all.at(-1)?.church || str(doc.data.church);
+}
+
+/** "Preached on [date] at [church]". Once a sermon has been preached, it opens from "Add another date". */
+function PreachedPicker({
+  initial,
+  church: suggested,
+  again,
+  onPick,
+}: {
+  initial?: string;
+  church: string;
+  again: boolean;
+  onPick: (date: string, church: string) => void;
+}) {
+  const [open, setOpen] = useState(!again);
   const [date, setDate] = useState(initial || nextSunday());
+  const [church, setChurch] = useState(suggested);
+  if (!open)
+    return (
+      <button class="link add-date" onClick={() => setOpen(true)}>
+        + Add another date
+      </button>
+    );
   return (
-    <span class="picker">
+    <div class="preached-row new">
+      <span>Preached on</span>
       <input type="date" value={date} onInput={(e) => setDate((e.target as HTMLInputElement).value)} />
-      <button onClick={() => onPick(date)}>Mark preached</button>
-    </span>
+      <span>at</span>
+      <input class="church" list="church-names" value={church} placeholder="Church" onInput={(e) => setChurch((e.target as HTMLInputElement).value)} />
+      <button
+        class="primary"
+        disabled={!date}
+        onClick={() => {
+          onPick(date, church);
+          if (again) setOpen(false);
+        }}
+      >
+        {again ? "Add" : "Mark preached"}
+      </button>
+      {again && (
+        <button class="link" onClick={() => setOpen(false)}>
+          Cancel
+        </button>
+      )}
+    </div>
   );
 }
 

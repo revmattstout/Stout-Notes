@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import { href, useLibrary } from "../App";
 import { formatDate, list, localIsoDate, str, type Doc, type Library } from "../library";
 import { comingSunday, liturgicalDay, liturgicalDays, localDate, type LiturgicalDay } from "../season";
+import { churchesOn } from "../preaching";
 import { StatusLine, Tabs, PageHeading } from "./LibraryView";
 
 interface Hit {
@@ -96,7 +97,7 @@ function HitList({ hits, empty, showYear }: { hits: Hit[]; empty: string; showYe
           <a href={href({ name: "edit", path: h.doc.path })}>
             <span class="title">{str(h.doc.data.title)}</span>
             <span class="meta">
-              {[formatDate(h.date) + (h.also ? ` (also ${h.also})` : ""), showYear ? `Year ${h.day.year}` : "", str(h.doc.data.scripture), str(h.doc.data.church)].filter(Boolean).join(" · ")}
+              {[formatDate(h.date) + (h.also ? ` (also ${h.also})` : ""), showYear ? `Year ${h.day.year}` : "", str(h.doc.data.scripture), churchesOn(h.doc, h.date).join(", ")].filter(Boolean).join(" · ")}
             </span>
           </a>
         </li>

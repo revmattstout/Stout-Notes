@@ -352,7 +352,7 @@ export class Library {
     const today = localIsoDate(new Date());
     const title = str(doc.data.title) || "Untitled";
     const path = uniquePath(this, `Sermons/Current series/${today} ${safeFileName(title)}.md`);
-    const { preached: _p, status: _s, church: _c, created: _cr, updated: _u, ...keep } = doc.data;
+    const { preached: _p, preached_at: _pa, status: _s, church: _c, created: _cr, updated: _u, ...keep } = doc.data;
     const copy: Doc = {
       path,
       rev: "",
