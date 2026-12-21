@@ -112,6 +112,8 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
   const isRef = isReference(doc.path) || fromReadwise || forOccasion;
   const home = fromReadwise ? "readwise" : forOccasion ? "occasions" : isRef ? "reference" : "library";
 
+  const churches = knownChurches(lib.sermons());
+
   const markPreached = async (date: string, church: string) => {
     if (!date) return;
     const dates = [...new Set([...preached, date])].sort();
@@ -291,11 +293,6 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
             </div>
           )}
           <div class="preached-list">
-            <datalist id="church-names">
-              {knownChurches(lib.sermons()).map((c) => (
-                <option key={c} value={c} />
-              ))}
-            </datalist>
             {preachings(doc.data).map((p) => (
               <div class="preached-row" key={p.date}>
                 <span>Preached on</span>
@@ -308,15 +305,11 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
                   }}
                 />
                 <span>at</span>
-                <input
-                  class="church"
-                  list="church-names"
+                <ChurchInput
+                  churches={churches}
                   value={p.church}
                   placeholder={str(doc.data.church) || "Church"}
-                  onInput={(e) => {
-                    const church = (e.target as HTMLInputElement).value;
-                    update((d) => ({ ...d, data: editPreaching(d.data, p.date, { date: p.date, church }) }));
-                  }}
+                  onInput={(church) => update((d) => ({ ...d, data: editPreaching(d.data, p.date, { date: p.date, church }) }))}
                 />
                 <button class="danger-quiet" aria-label={`Remove ${formatDate(p.date)}`} onClick={() => update((d) => ({ ...d, data: withoutPreaching(d.data, p.date) }))}>
                   ×
@@ -327,6 +320,7 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
               key={planned}
               initial={planned}
               church={lastChurch(doc)}
+              churches={churches}
               again={preached.length > 0}
               onPick={(date, church) => void markPreached(date, church)}
             />
@@ -364,6 +358,31 @@ export function EditorView({ lib, path }: { lib: Library; path: string }) {
   );
 }
 
+let churchListId = 0;
+
+/**
+ * A church box. Several churches the same day go in one box, separated by commas
+ * ("Mosaic UMC, Ray City UMC, Salem UMC"); after a comma it suggests the next church.
+ */
+function ChurchInput({ churches, value, placeholder, onInput }: { churches: string[]; value: string; placeholder: string; onInput: (v: string) => void }) {
+  const [id] = useState(() => `church-names-${++churchListId}`);
+  const cut = value.lastIndexOf(",");
+  const before = cut >= 0 ? `${value.slice(0, cut + 1).trimEnd()} ` : "";
+  const chosen = new Set(before.split(",").map((c) => c.trim().toLowerCase()).filter(Boolean));
+  return (
+    <>
+      <input class="church" list={id} value={value} placeholder={placeholder} title="More than one church that day? Separate them with commas." onInput={(e) => onInput((e.target as HTMLInputElement).value)} />
+      <datalist id={id}>
+        {churches
+          .filter((c) => !chosen.has(c.toLowerCase()))
+          .map((c) => (
+            <option key={c} value={before + c} />
+          ))}
+      </datalist>
+    </>
+  );
+}
+
 /** The church to suggest for the next preaching: the last one this sermon was preached at, else its Church field. */
 function lastChurch(doc: Doc): string {
   const all = preachings(doc.data);
@@ -374,11 +393,13 @@ function lastChurch(doc: Doc): string {
 function PreachedPicker({
   initial,
   church: suggested,
+  churches,
   again,
   onPick,
 }: {
   initial?: string;
   church: string;
+  churches: string[];
   again: boolean;
   onPick: (date: string, church: string) => void;
 }) {
@@ -396,7 +417,7 @@ function PreachedPicker({
       <span>Preached on</span>
       <input type="date" value={date} onInput={(e) => setDate((e.target as HTMLInputElement).value)} />
       <span>at</span>
-      <input class="church" list="church-names" value={church} placeholder="Church" onInput={(e) => setChurch((e.target as HTMLInputElement).value)} />
+      <ChurchInput churches={churches} value={church} placeholder="Church" onInput={setChurch} />
       <button
         class="primary"
         disabled={!date}

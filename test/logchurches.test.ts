@@ -42,3 +42,12 @@ describe("church tabs in the sermon log", () => {
     ]);
   });
 });
+
+describe("several churches on one date", () => {
+  it("files the sermon under every church named for that date", () => {
+    const d: Doc = { path: "a.md", rev: "1", body: "", data: { title: "Christmas Eve", preached: ["2026-12-24"], preached_at: ["Mosaic UMC, Ray City UMC, Salem UMC"] } };
+    const slots = churchSlots(["2026-12-24"], new Map([["2026-12-24", [d]]]), new Map());
+    expect(slots.map((s) => s.church)).toEqual(["Mosaic UMC", "Ray City UMC", "Salem UMC"]);
+    expect(churchTabs(slots.map((s) => s.church)).map((t) => t.name)).toEqual(["Mosaic UMC", "Ray City UMC", "Salem UMC"]);
+  });
+});
