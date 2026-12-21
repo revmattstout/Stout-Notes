@@ -125,13 +125,12 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
   const active = churches.find((c) => c.key === picked) ?? main;
   const mine = slots.filter((sl) => (sl.church ? churchKey(sl.church) : main?.key) === active?.key);
 
-  // Group the days: every Sunday with the same series (at this church)
-  // goes under one heading for the year, placed where the series first appears.
+  // Group the days in date order: a heading starts each run of Sundays in one series,
+  // so a series that comes back later in the year (say, the lectionary) gets a second heading there.
   const groups: Group[] = [];
-  const byKey = new Map<string, Group>();
   // The old log's series name → the series its sermons now carry, so guest Sundays follow a rename.
   const renamed = new Map<string, string>();
-  let loose: Group | undefined;
+  let current: Group | undefined;
   for (const { date, docs, entry } of mine) {
     const church = entry.church || main?.name || "";
     const doc = docs[0];
@@ -146,25 +145,13 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
     } else if (entry.series) {
       series = renamed.get(`${church}\u0000${entry.series}`) ?? series;
     }
-    // Sundays with no series yet stay in date order, in runs, so a run can be given a series.
-    if (!series) {
-      if (!loose)
-        groups.push((loose = { key: `loose-${date}`, church, series: "", description: "", rows: [], logSeries: new Set<string>() }));
-      loose.logSeries.add(entry.series);
-      loose.rows.push(row);
-      continue;
+    if (!current || current.series !== series || current.church !== church) {
+      const key = series ? `${church}\u0000${series}\u0000${date}` : `loose-${date}`;
+      groups.push((current = { key, church, series, description, rows: [], logSeries: new Set<string>() }));
     }
-    loose = undefined;
-    const key = `${church}\u0000${series}`;
-    let g = byKey.get(key);
-    if (!g) {
-      g = { key, church, series, description, rows: [], logSeries: new Set<string>() };
-      byKey.set(key, g);
-      groups.push(g);
-    }
-    if (!g.description && description) g.description = description;
-    g.logSeries.add(entry.series);
-    g.rows.push(row);
+    if (series && !current.description && description) current.description = description;
+    current.logSeries.add(entry.series);
+    current.rows.push(row);
   }
 
   return (
