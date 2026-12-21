@@ -588,18 +588,24 @@ export function churchSlots(dates: string[], byDate: Map<string, Doc[]>, logged:
       if (!sl) slots.set(k, (sl = { date, church, docs: [], entry: { church, series: "", description: "", text: "" } }));
       return sl;
     };
-    for (const e of entries) {
-      const sl = slot(e.church);
-      if (!sl.entry.text && !sl.entry.series) sl.entry = e;
-    }
-    for (const d of byDate.get(date) ?? []) {
+    const docs = byDate.get(date) ?? [];
+    // Where each sermon was preached: its own churches for the date, else the old log line naming it.
+    const placed = docs.map((d) => {
       let named = churchesOn(d, date);
       if (!named.length) {
         const logLine = entries.find((e) => e.text && sameTitle(str(d.data.title), e.text));
         named = [logLine?.church ?? (entries.length === 1 ? entries[0].church : "")];
       }
-      for (const c of named) slot(c).docs.push(d);
+      return { d, keys: new Set(named.map((c) => (c ? churchKey(c) : ""))), named };
+    });
+    for (const e of entries) {
+      // An old log line for a sermon that's now filed at other churches stays out of its old church.
+      const sermon = placed.find((p) => e.text && sameTitle(str(p.d.data.title), e.text));
+      if (sermon && !sermon.keys.has(e.church ? churchKey(e.church) : "")) continue;
+      const sl = slot(e.church);
+      if (!sl.entry.text && !sl.entry.series) sl.entry = e;
     }
+    for (const { d, named } of placed) for (const c of named) slot(c).docs.push(d);
     if (!slots.size) slot("");
     out.push(...slots.values());
   }
