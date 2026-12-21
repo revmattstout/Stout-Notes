@@ -356,3 +356,6 @@ body:not(.desk) .topbar ~ .tabs { margin-top: 0; }
 .calendar-upload .error { flex-basis: 100%; margin: 0; color: var(--danger); font-size: 0.9rem; }
 .status.offline { color: #7a5c00; font-weight: 500; }
 .save-state.offline { color: #8a6a00; }
+.church-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
+.church-tabs button { border-radius: 999px; min-height: 36px; padding: 4px 14px; }
+.church-tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
