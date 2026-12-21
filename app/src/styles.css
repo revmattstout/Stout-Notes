@@ -359,3 +359,8 @@ body:not(.desk) .topbar ~ .tabs { margin-top: 0; }
 .church-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 16px; }
 .church-tabs button { border-radius: 999px; min-height: 36px; padding: 4px 14px; }
 .church-tabs button.on { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.preached-list { display: grid; gap: 8px; padding: 0 14px 14px; font-size: 0.9rem; justify-items: start; }
+.preached-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.preached-row input { width: auto; }
+.preached-row input.church { min-width: 12em; }
+.preached-list .add-date { font-size: 0.9rem; }

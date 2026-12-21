@@ -7,6 +7,7 @@ import { useMemo, useState } from "preact/hooks";
 import { marked } from "marked";
 import { go, href, useLibrary } from "../App";
 import { planSundays } from "../planning";
+import { churchesOn } from "../preaching";
 import {
   formatDate,
   list,
@@ -551,14 +552,6 @@ export interface ChurchSlot {
   entry: LogEntry;
 }
 
-/** The churches a sermon was preached at that day: its Church field, split at commas. */
-export function churchesOf(doc: Doc): string[] {
-  return str(doc.data.church)
-    .split(",")
-    .map((c) => c.trim())
-    .filter(Boolean);
-}
-
 /** "Mosaic UMC", "Mosaic" and "mosaic united methodist church" are one church. */
 export function churchKey(name: string): string {
   return name
@@ -600,7 +593,7 @@ export function churchSlots(dates: string[], byDate: Map<string, Doc[]>, logged:
       if (!sl.entry.text && !sl.entry.series) sl.entry = e;
     }
     for (const d of byDate.get(date) ?? []) {
-      let named = churchesOf(d);
+      let named = churchesOn(d, date);
       if (!named.length) {
         const logLine = entries.find((e) => e.text && sameTitle(str(d.data.title), e.text));
         named = [logLine?.church ?? (entries.length === 1 ? entries[0].church : "")];
