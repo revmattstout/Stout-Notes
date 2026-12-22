@@ -364,3 +364,52 @@ body:not(.desk) .topbar ~ .tabs { margin-top: 0; }
 .preached-row input { width: auto; }
 .preached-row input.church { min-width: 12em; }
 .preached-list .add-date { font-size: 0.9rem; }
+
+/* Polish: softer lines, gentle depth on cards, steadier type, clearer focus. */
+:root { --line: #e4e5e9; --radius: 12px; --card-shadow: 0 1px 2px rgba(16, 24, 40, 0.05), 0 1px 3px rgba(16, 24, 40, 0.04); }
+html, body { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; text-rendering: optimizeLegibility; }
+.topbar h1 { letter-spacing: -0.015em; }
+h2, h3 { letter-spacing: -0.005em; }
+section h2 { letter-spacing: 0.07em; }
+button, a.button, input, select, .sermons a, details > summary { transition: background-color 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease, color 0.15s ease; }
+button:not(:disabled):hover { border-color: #c9cbd1; }
+button.primary:not(:disabled):hover, a.button.primary:hover { filter: brightness(1.08); border-color: var(--accent); }
+button.primary, a.button.primary { box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12); font-weight: 500; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+input:focus, select:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.title-input:focus { box-shadow: none; }
+
+/* Cards */
+section > .sermons, .series-group > .sermons, details, .log, .calendar, .card.setup, .log-series.editing { box-shadow: var(--card-shadow); }
+.series-group > .sermons { border: 1px solid var(--line); }
+.series-group.one-off .sermons { border-left: 3px solid var(--accent); }
+.sermons a:hover { background: #f8f9fa; }
+.sermons li:first-child a { border-radius: var(--radius) var(--radius) 0 0; }
+.sermons li:last-child a { border-radius: 0 0 var(--radius) var(--radius); }
+.sermons li:only-child a { border-radius: var(--radius); }
+details .sermons li:first-child a { border-radius: 0; }
+.sermons .title { font-weight: 500; line-height: 1.3; }
+.sermons .meta { margin-top: 3px; }
+.log td.date { font-variant-numeric: tabular-nums; }
+details > summary:hover { background: #f8f9fa; border-radius: var(--radius); }
+details[open] > summary:hover { border-radius: var(--radius) var(--radius) 0 0; }
+.series-group h3 { margin: 0 0 8px; }
+
+/* Section headings that fold (Archive, each series) keep their heading's style. */
+.section-toggle { text-transform: inherit; letter-spacing: inherit; }
+.section-toggle:hover { color: var(--accent); }
+
+/* Search: a field with a magnifying glass. */
+input.search {
+  -webkit-appearance: none; appearance: none; min-height: 46px; padding-left: 40px; border-radius: var(--radius); background: #f7f8f9 no-repeat 14px center / 18px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23888' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-3.5-3.5'/%3E%3C/svg%3E");
+}
+input.search:focus { background-color: #fff; }
+
+/* Sermon log: rounded table corners. */
+.log { border-collapse: separate; border-spacing: 0; overflow: hidden; }
+.log tr:first-child td { border-top: 0; }
+.log tbody tr:hover td { background: #fafafb; }
+.log-series h2 { letter-spacing: 0.04em; }
+.sheet { border-radius: 4px; }
+.toolbar, body.desk details.fields { border-radius: 10px; }
