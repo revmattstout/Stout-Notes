@@ -2,13 +2,15 @@ import { useEffect, useMemo, useState } from "preact/hooks";
 import { marked } from "marked";
 import { go, href, useLibrary } from "../App";
 import { docDate, formatDate, str, type Doc, type Library } from "../library";
-import { setPopout } from "../popout";
+import { LOG_POPOUT, setPopout } from "../popout";
+import { LogView } from "./LogView";
 
 /** A note shown beside the rest of the app, read-only, so its text can be selected and copied. */
 export function PopoutPanel({ lib, path }: { lib: Library; path: string }) {
   useLibrary(lib);
   const [small, setSmall] = useState(false);
-  const doc = path ? lib.docs.get(path) : undefined;
+  const isLog = path === LOG_POPOUT;
+  const doc = path && !isLog ? lib.docs.get(path) : undefined;
 
   useEffect(() => {
     document.body.classList.add("has-popout");
@@ -27,7 +29,17 @@ export function PopoutPanel({ lib, path }: { lib: Library; path: string }) {
         <button class="popout-min" title={small ? "Show the note" : "Shrink"} aria-label={small ? "Show the note" : "Shrink"} onClick={() => setSmall(!small)}>
           {small ? "▴" : "▾"}
         </button>
-        <strong class="popout-title">{doc ? str(doc.data.title) : "Pop out a note"}</strong>
+        <strong class="popout-title">{isLog ? "Sermon log" : doc ? str(doc.data.title) : "Pop out a note"}</strong>
+        {isLog && (
+          <>
+            <button class="link" title="Show a note here instead" onClick={() => setPopout("")}>
+              Change
+            </button>
+            <button class="link" title="Open the full sermon log" onClick={() => go({ name: "log" })}>
+              Full page
+            </button>
+          </>
+        )}
         {doc && (
           <>
             <button class="link" title="Show a different note here" onClick={() => setPopout("")}>
@@ -51,7 +63,7 @@ export function PopoutPanel({ lib, path }: { lib: Library; path: string }) {
       </header>
       {!small && (
         <div class="popout-body">
-          {doc ? <div class="prose" dangerouslySetInnerHTML={{ __html: html }} /> : path ? <p class="muted">That note isn't in your library any more.</p> : <NotePicker lib={lib} />}
+          {isLog ? <LogView lib={lib} embedded /> : doc ? <div class="prose" dangerouslySetInnerHTML={{ __html: html }} /> : path ? <p class="muted">That note isn't in your library any more.</p> : <NotePicker lib={lib} />}
         </div>
       )}
     </aside>
@@ -66,6 +78,9 @@ function NotePicker({ lib }: { lib: Library }) {
   return (
     <div class="popout-picker">
       <input type="search" autoFocus placeholder="Search titles and text…" value={q} onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
+      <button class="popout-log-pick" onClick={() => setPopout(LOG_POPOUT)}>
+        Sermon log
+      </button>
       <ul class="popout-list">
         {hits.map((d) => (
           <li key={d.path}>

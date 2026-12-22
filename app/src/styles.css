@@ -413,3 +413,10 @@ input.search:focus { background-color: #fff; }
 .log-series h2 { letter-spacing: 0.04em; }
 .sheet { border-radius: 4px; }
 .toolbar, body.desk details.fields { border-radius: 10px; }
+/* The sermon log in the side panel */
+.popout-log-pick { margin: 0 0 10px; }
+.log-embedded-year { display: flex; justify-content: flex-end; margin: 0 0 10px; }
+.log-embedded-year select { width: auto; }
+.log-embedded .log-series h2 { font-size: 1rem; }
+.log-embedded .log td { padding: 8px 10px; font-size: 0.95rem; }
+.log-embedded .old-log { display: none; }

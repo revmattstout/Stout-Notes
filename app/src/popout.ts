@@ -5,6 +5,8 @@ import { useEffect, useState } from "preact/hooks";
 import { getPref, setPref } from "./prefs";
 
 const KEY = "stout-notes:popout";
+/** The popout "path" that shows the sermon log instead of a note. */
+export const LOG_POPOUT = "#sermon-log";
 const listeners = new Set<() => void>();
 
 /** The path of the popped-out note; "" means the panel is open on its note chooser. */

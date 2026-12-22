@@ -4,6 +4,7 @@
 // each sermon's own series and church fields.
 
 import { useMemo, useState } from "preact/hooks";
+import { LOG_POPOUT, setPopout } from "../popout";
 import { marked } from "marked";
 import { go, href, useLibrary } from "../App";
 import { planSundays } from "../planning";
@@ -42,8 +43,11 @@ interface Group {
   logSeries: Set<string>;
 }
 
-export function LogView({ lib, year }: { lib: Library; year?: string }) {
+/** The sermon log for a year. `embedded` shows it in the side panel: its own year picker, no page header. */
+export function LogView({ lib, year, embedded }: { lib: Library; year?: string; embedded?: boolean }) {
   useLibrary(lib);
+  const [panelYear, setPanelYear] = useState<string>();
+  if (embedded) year = panelYear;
   const version = [...lib.docs.values()].map((d) => d.rev).join();
   const byDate = useMemo(() => {
     const m = new Map<string, Doc[]>();
@@ -154,24 +158,44 @@ export function LogView({ lib, year }: { lib: Library; year?: string }) {
     current.rows.push(row);
   }
 
+  const yearPicker = (
+    <select
+      value={y}
+      aria-label="Year"
+      onChange={(e) => {
+        const value = (e.target as HTMLSelectElement).value;
+        if (embedded) setPanelYear(value);
+        else go({ name: "log", year: value });
+      }}
+    >
+      {years.map((yr) => (
+        <option key={yr}>{yr}</option>
+      ))}
+    </select>
+  );
+
   return (
-    <div class="page">
-      <header class="topbar">
-        <a href="#/" class="back">
-          ← Sermons
-        </a>
-        <h1>Sermon log</h1>
-        <select
-          value={y}
-          onChange={(e) =>
-            go({ name: "log", year: (e.target as HTMLSelectElement).value })
-          }
-        >
-          {years.map((yr) => (
-            <option key={yr}>{yr}</option>
-          ))}
-        </select>
-      </header>
+    <div class={embedded ? "log-embedded" : "page"}>
+      {embedded ? (
+        <div class="log-embedded-year">{yearPicker}</div>
+      ) : (
+        <header class="topbar">
+          <a href="#/" class="back">
+            ← Sermons
+          </a>
+          <h1>Sermon log</h1>
+          <button
+            title="Keep the sermon log open at the side while you write"
+            onClick={() => {
+              setPopout(LOG_POPOUT);
+              go({ name: "library" });
+            }}
+          >
+            Pop out
+          </button>
+          {yearPicker}
+        </header>
+      )}
       {churches.length > 1 && (
         <nav class="church-tabs" aria-label="Churches">
           {churches.map((c) => (
