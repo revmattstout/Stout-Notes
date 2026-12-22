@@ -33,4 +33,14 @@ describe("groupCurrent", () => {
       ["", ["Someday"]],
     ]);
   });
+
+  it("puts planned sermons in date order inside a series, undated ones after in their arranged order", () => {
+    const g = groupCurrent([
+      doc("Undated A", "End"),
+      doc("Week 3", "End", "2027-01-17"),
+      doc("Undated B", "End"),
+      doc("Week 1", "End", "2027-01-03"),
+    ]);
+    expect(g[0][1].map((d) => d.data.title)).toEqual(["Week 1", "Week 3", "Undated A", "Undated B"]);
+  });
 });

@@ -264,6 +264,12 @@ export function groupCurrent(docs: Doc[]): [string, Doc[]][] {
       groups.push([s, list]);
     }
   }
+  // Within a series, sermons with a planned date go in date order; undated ones follow in the order they were arranged.
+  for (const [, list] of groups)
+    list.sort((a, b) => {
+      const pa = str(a.data.planned), pb = str(b.data.planned);
+      return pa && pb ? pa.localeCompare(pb) : pa ? -1 : pb ? 1 : 0;
+    });
   const firstPlanned = (list: Doc[]) => list.map((d) => str(d.data.planned)).filter(Boolean).sort()[0] ?? "";
   const keyed = groups.map((g, i) => ({ g, i, date: firstPlanned(g[1]) }));
   keyed.sort((a, b) => (a.date && b.date ? a.date.localeCompare(b.date) : a.date ? -1 : b.date ? 1 : 0) || a.i - b.i);
@@ -272,7 +278,7 @@ export function groupCurrent(docs: Doc[]): [string, Doc[]][] {
 
 const CLOSED_PREF = "stout-notes:current-closed";
 
-/** The current series, grouped by series (each one folds), with arrows to put the sermons in the order they'll be preached. */
+/** The current series, grouped by series (each one folds). Planned sermons go by date; undated ones have arrows to arrange them. */
 function CurrentList({ lib, docs, searching }: { lib: Library; docs: Doc[]; searching: boolean }) {
   const [busy, setBusy] = useState(false);
   const [closed, setClosed] = useState<string[]>(() => {
@@ -290,7 +296,7 @@ function CurrentList({ lib, docs, searching }: { lib: Library; docs: Doc[]; sear
   const move = async (d: Doc, delta: -1 | 1) => {
     setBusy(true);
     try {
-      await lib.reorderCurrent(d, delta, true);
+      await lib.reorderCurrent(d, delta);
     } finally {
       setBusy(false);
     }
@@ -299,6 +305,7 @@ function CurrentList({ lib, docs, searching }: { lib: Library; docs: Doc[]; sear
     <>
       {groupCurrent(docs).map(([series, list]) => {
         const open = searching || !closed.includes(series);
+        const undated = list.filter((d) => !str(d.data.planned));
         return (
           <div class={series ? "series-group" : "series-group one-off"} key={series || list[0].path}>
             {series && (
@@ -310,19 +317,19 @@ function CurrentList({ lib, docs, searching }: { lib: Library; docs: Doc[]; sear
             )}
             {(open || !series) && (
               <ul class="sermons current">
-                {list.map((d, i) => (
+                {list.map((d) => (
                   <li key={d.path}>
                     <a href={href({ name: "edit", path: d.path })}>
                       <span class="title">{str(d.data.title)}</span>
                       {str(d.data.scripture) && <span class="meta">{str(d.data.scripture)}</span>}
                       {str(d.data.planned) && <span class="planned-tag">Planned for {formatDate(str(d.data.planned))}</span>}
                     </a>
-                    {!searching && list.length > 1 && (
+                    {!searching && !str(d.data.planned) && undated.length > 1 && (
                       <span class="reorder">
-                        <button aria-label={`Move ${str(d.data.title)} up`} disabled={busy || i === 0} onClick={() => void move(d, -1)}>
+                        <button aria-label={`Move ${str(d.data.title)} up`} disabled={busy || d === undated[0]} onClick={() => void move(d, -1)}>
                           ↑
                         </button>
-                        <button aria-label={`Move ${str(d.data.title)} down`} disabled={busy || i === list.length - 1} onClick={() => void move(d, 1)}>
+                        <button aria-label={`Move ${str(d.data.title)} down`} disabled={busy || d === undated[undated.length - 1]} onClick={() => void move(d, 1)}>
                           ↓
                         </button>
                       </span>
