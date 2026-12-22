@@ -286,18 +286,31 @@ export class Library {
       .sort((a, b) => orderOf(a) - orderOf(b) || str(a.data.created).localeCompare(str(b.data.created)));
   }
 
-  /** Moves one current-series sermon up or down, numbering the whole list so the order sticks on every device. */
-  /** Swap a current-series sermon with the next one up or down (with sameSeries, the next one in its own series). */
-  async reorderCurrent(doc: Doc, delta: -1 | 1, sameSeries = false): Promise<void> {
-    const list = this.currentSeries();
-    const i = list.findIndex((d) => d.path === doc.path);
-    let j = i + delta;
-    if (sameSeries) while (j >= 0 && j < list.length && str(list[j].data.series) !== str(doc.data.series)) j += delta;
-    if (i < 0 || j < 0 || j >= list.length) return;
-    [list[i], list[j]] = [list[j], list[i]];
-    for (const [n, d] of list.entries()) {
-      if (str(d.data.order) === String(n + 1)) continue;
-      await this.save({ ...d, data: { ...d.data, order: String(n + 1) } });
+  private reordering = false;
+
+  /**
+   * Swaps a current-series sermon with the next undated one up or down in its own series.
+   * Sermons with a planned date go by that date, so only undated ones are moved by hand.
+   * One move at a time: a second tap while saves are still going is ignored.
+   */
+  async reorderCurrent(doc: Doc, delta: -1 | 1): Promise<void> {
+    if (this.reordering) return;
+    this.reordering = true;
+    try {
+      const movable = (d: Doc) => !str(d.data.planned) && str(d.data.series) === str(doc.data.series);
+      const list = this.currentSeries().filter(movable);
+      const i = list.findIndex((d) => d.path === doc.path);
+      const j = i + delta;
+      if (i < 0 || j < 0 || j >= list.length) return;
+      [list[i], list[j]] = [list[j], list[i]];
+      for (const [n, d] of list.entries()) {
+        // Always save on top of the newest copy, so a save never trips over one made a moment ago.
+        const current = this.docs.get(d.path) ?? d;
+        if (str(current.data.order) === String(n + 1)) continue;
+        await this.save({ ...current, data: { ...current.data, order: String(n + 1) } });
+      }
+    } finally {
+      this.reordering = false;
     }
   }
 
