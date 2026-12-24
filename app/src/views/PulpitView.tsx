@@ -104,7 +104,7 @@ export function PulpitView({ lib, path }: { lib: Library; path: string }) {
   // Swipe and tap.
   const start = useRef<{ x: number; y: number; t: number } | null>(null);
   const onPointerDown = (e: PointerEvent) => {
-    if ((e.target as HTMLElement).closest(".pulpit-chrome")) return;
+    if ((e.target as HTMLElement).closest(".pulpit-chrome, .pulpit-close")) return;
     start.current = { x: e.clientX, y: e.clientY, t: Date.now() };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   };
@@ -180,6 +180,12 @@ export function PulpitView({ lib, path }: { lib: Library; path: string }) {
       <div class="pulpit-page-number" aria-live="polite">
         {page + 1} / {pages}
       </div>
+
+      {!chrome && (
+        <button class="pulpit-close" aria-label="Close pulpit mode" title="Close" onClick={exit}>
+          ×
+        </button>
+      )}
 
       {chrome && (
         <div class="pulpit-chrome">

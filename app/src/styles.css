@@ -420,3 +420,10 @@ input.search:focus { background-color: #fff; }
 .log-embedded .log-series h2 { font-size: 1rem; }
 .log-embedded .log td { padding: 8px 10px; font-size: 0.95rem; }
 .log-embedded .old-log { display: none; }
+/* A quiet close button in pulpit mode's top right corner (when the controls are hidden). */
+.pulpit-close {
+  position: fixed; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); z-index: 2;
+  width: 36px; height: 36px; min-height: 0; padding: 0; border-radius: 50%; border: 0;
+  background: transparent; color: #000; opacity: 0.35; font-size: 22px; line-height: 1; font-family: var(--sans);
+}
+.pulpit-close:hover, .pulpit-close:focus-visible { opacity: 0.7; background: rgba(0, 0, 0, 0.05); }
