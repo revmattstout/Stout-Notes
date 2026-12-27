@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "preact/hooks";
 import { href, useLibrary } from "../App";
 import { list, str, type Doc, type Library } from "../library";
-import { autoSyncReadwise, checkToken, lastReadwiseSync, matchingHighlights, readwiseToken, runReadwiseSync, setReadwiseToken } from "../readwise";
+import { autoSyncReadwise, checkToken, lastReadwiseSync, matchingHighlights, quoteWithSource, readwiseToken, runReadwiseSync, setReadwiseToken } from "../readwise";
 import { StatusLine, Tabs, PageHeading } from "./LibraryView";
 
 /** Highlights from Readwise: one note per book or article, searchable. */
@@ -114,7 +114,7 @@ export function ReadwiseView({ lib }: { lib: Library }) {
                           )}
                           <div class="found-meta">
                             {h.meta && <span class="muted small">{h.meta}</span>}
-                            <CopyButton text={h.text} />
+                            <CopyButton text={quoteWithSource(h.text, d.data)} />
                           </div>
                         </li>
                       ))}

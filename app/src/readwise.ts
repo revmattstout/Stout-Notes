@@ -286,3 +286,9 @@ export function matchingHighlights(body: string, q: string): FoundHighlight[] {
   if (!needle) return [];
   return highlightsOf(body).filter((h) => `${h.text}\n${h.note}`.toLowerCase().includes(needle));
 }
+
+/** A highlight ready to paste elsewhere: the quote, then "— Author, Book title". */
+export function quoteWithSource(text: string, data: Record<string, unknown>): string {
+  const by = [data.author, data.title].map((v) => (typeof v === "string" ? v.trim() : "")).filter(Boolean);
+  return by.length ? `${text}\n— ${by.join(", ")}` : text;
+}

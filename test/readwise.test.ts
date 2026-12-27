@@ -1,3 +1,4 @@
+import { quoteWithSource } from "../app/src/readwise";
 import { describe, expect, it } from "vitest";
 import { highlightsOf, matchingHighlights, ownNotes, renderBook, type RwBook } from "../app/src/readwise.js";
 import { snippet } from "../app/src/views/ReadwiseView.js";
@@ -57,5 +58,12 @@ describe("Readwise notes", () => {
     expect(found[0].note).toBe("Use in Lent");
     expect(found[0].meta).toContain("Page 5");
     expect(matchingHighlights(body, "lent")).toHaveLength(1);
+  });
+});
+
+describe("quoteWithSource", () => {
+  it("adds the author and book title", () => {
+    expect(quoteWithSource("Grace is free.", { author: "C. S. Lewis", title: "Mere Christianity" })).toBe("Grace is free.\n— C. S. Lewis, Mere Christianity");
+    expect(quoteWithSource("Just this.", {})).toBe("Just this.");
   });
 });
